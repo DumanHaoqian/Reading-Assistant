@@ -13,6 +13,7 @@
       <div class="ks-rest-actions" role="group" aria-label="阅读休息" hidden>
         <span role="status">已夹好书签</span>
         <button type="button" class="ks-pet-continue">接着读</button>
+        <button type="button" class="ks-rest-nuzzle">摸摸头</button>
         <button type="button" class="ks-pet-play-ball">接个球</button>
       </div>
       <button type="button" class="ks-exit" aria-keyshortcuts="Escape" title="返回原文（Esc）">${icon('m10 6-6 6 6 6M4 12h16')}返回原文</button>

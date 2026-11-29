@@ -304,6 +304,15 @@
   .ks-pet[data-large]:not([data-positioned]) .ks-pet-panel { right: calc(100% + 8px); bottom: 0; }
 }
 
+/* A freely placed pet no longer takes up space in the footer. */
+@media (min-width: 701px) {
+  .ks-reader .ks-footer:has(.ks-pet[data-positioned]) {
+    padding-right: max(16px, calc(var(--side-space) - 14px), calc((100% - 1270px) / 2 - 14px));
+  }
+}
+@media (max-width: 700px) {
+  .ks-reader .ks-footer:has(.ks-pet[data-positioned]) { grid-template-columns: auto auto; }
+}
 #open-reader[data-positioned], .ks-pet[data-positioned] {
   position: fixed;
   inset: var(--ks-pet-y) auto auto var(--ks-pet-x);

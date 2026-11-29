@@ -25,7 +25,6 @@
       <div class="ks-pet-menu">
       <button type="button" class="ks-pet-resume">接着这句读</button>
       <button type="button" class="ks-pet-break" title="夹住当前位置，暂停专注提醒">歇一会儿</button>
-      <button type="button" class="ks-pet-perch">坐到书边</button>
       <button type="button" class="ks-pet-nuzzle">摸摸头</button>
       <button type="button" class="ks-pet-reminders" aria-pressed="false" title="超过本页预计阅读时间两分钟时提醒一次">
         <span class="ks-pet-option-label">专注提醒</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
@@ -232,7 +231,6 @@
   function syncBreak(active) {
     pet.toggleAttribute('data-resting', active);
     find('break').disabled = active;
-    find('nuzzle').disabled = active;
     find('preview').disabled = active;
     find('resume').textContent = active ? '回到书签' : '接着这句读';
   }
@@ -256,10 +254,6 @@
   find('break').addEventListener('click', () => {
     setPanel(false, false);
     reader.dispatchEvent(new Event('ks:pause-reading'));
-  });
-  find('perch').addEventListener('click', () => {
-    setPanel(false);
-    document.dispatchEvent(new Event('ks:toggle-perch'));
   });
   remindersButton.addEventListener('click', () => {
     reminders = !reminders;
@@ -291,13 +285,21 @@
     setPanel(false);
     showReminder();
   });
-  find('nuzzle').addEventListener('click', () => {
-    setPanel(false);
+  function nuzzle() {
+    if (pet.hasAttribute('data-resting')) {
+      reader.dispatchEvent(new Event('ks:rest-nuzzle'));
+      return;
+    }
     if (still()) {
       pet.dataset.pose = 'nuzzle';
       poseTimer = setTimeout(rest, 1150);
     } else play('nuzzle', 1150);
+  }
+  find('nuzzle').addEventListener('click', () => {
+    setPanel(false);
+    nuzzle();
   });
+  reader.querySelector('.ks-rest-nuzzle').addEventListener('click', nuzzle);
   find('dismiss').addEventListener('click', () => {
     hideReminder();
     rest();
@@ -400,7 +402,8 @@
     let stroke = null, lastRub = -Infinity;
     handle.addEventListener('pointerleave', () => { stroke = null; });
     handle.addEventListener('pointermove', event => {
-      if (event.buttons || event.pointerType === 'touch' || still() || !panel.hidden || !bubble.hidden) {
+      const asleep = handle === button && pet.hasAttribute('data-resting');
+      if (event.buttons || event.pointerType === 'touch' || (still() && !asleep) || !panel.hidden || !bubble.hidden) {
         stroke = null;
         return;
       }
@@ -410,7 +413,7 @@
       const physicalX = (event.clientX - face.left) / face.width;
       const x = petAppearance.mirrored ? 1 - physicalX : physicalX;
       const y = (event.clientY - face.top) / face.height;
-      if (x < .32 || x > .76 || y < .17 || y > .50) { stroke = null; return; }
+      if (x < .32 || x > .76 || y < .17 || y > (asleep ? .60 : .50)) { stroke = null; return; }
       if (!stroke || time - stroke.time > 700) stroke = { edge: x, direction: 0, turns: 0 };
       stroke.time = time;
       const delta = x - stroke.edge;
@@ -422,7 +425,7 @@
         if (stroke.turns === 2) {
           lastRub = time;
           stroke = null;
-          play('nuzzle', 1150);
+          nuzzle();
         }
       }
     }, { passive: true });

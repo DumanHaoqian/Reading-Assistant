@@ -23,6 +23,8 @@
         <path class="ks-break-emblem" fill="none" stroke="#d5c59b" stroke-width=".88"/>
         <path class="ks-break-spine" fill="none" stroke="#9fb1bb" stroke-width="1.5"/>
       </g>
+      <path class="ks-break-heart" fill="#d47877" stroke="#95575d" stroke-width="1.1"
+        d="M137 53C134 51 128 46 128 42Q128 37 132 37Q135 37 137 40Q140 36 143 37Q148 38 147 43C146 47 140 51 137 53Z"/>
     </g>`;
   }
 
@@ -81,7 +83,7 @@
     const cache = new Map();
     const decoded = new Set();
     let phase = '', progress = 0, frame = 0, tick = 0, silentTimer = 0, generation = 0;
-    let resting = false, playing = false, visibleClip = 'nap';
+    let resting = false, playing = false, visibleClip = 'nap', nuzzleQueued = false;
     const quiet = () => host.dataset.quiet === 'true' || media.matches;
     const asset = kind => 'assets/kanshan/break-' + kind + '-' + window.KanshanAppearance.outfit + '.webp';
     function load(kind) {
@@ -124,11 +126,22 @@
     function cancel() {
       cancelAnimationFrame(tick);
       clearTimeout(silentTimer);
+      if (phase === 'nuzzle') setPhase('nap');
       return ++generation;
     }
     function playControl(on) {
       const button = reader.querySelector('.ks-pet-play-ball');
       if (button) button.setAttribute('aria-busy', String(on));
+      for (const touch of reader.querySelectorAll('.ks-rest-nuzzle, .ks-pet-nuzzle')) touch.disabled = on;
+    }
+    function nuzzle() {
+      if (!reader.open || !resting || playing || document.hidden || phase === 'nuzzle') return;
+      if (phase !== 'nap') {
+        nuzzleQueued = true;
+        return;
+      }
+      setPhase('nuzzle');
+      silentTimer = setTimeout(() => setPhase('nap'), 925);
     }
     function showBook(closed) {
       const id = cancel();
@@ -150,7 +163,13 @@
           draw('nap', Math.round(ease(progress) * (napFrames - 1)));
           drawBook(progress, false);
           if (progress !== goal) tick = requestAnimationFrame(step);
-          else setPhase(closed ? 'nap' : '');
+          else {
+            setPhase(closed ? 'nap' : '');
+            if (closed && nuzzleQueued) {
+              nuzzleQueued = false;
+              nuzzle();
+            }
+          }
         }
         step(began);
       }).catch(() => { if (generation === id) setPhase(''); });
@@ -159,6 +178,7 @@
       if (!reader.open || !resting || playing || document.hidden) return;
       const id = cancel();
       playing = true;
+      nuzzleQueued = false;
       playControl(true);
       function done() {
         if (generation !== id) return;
@@ -198,11 +218,15 @@
     function sync() {
       const next = reader.open && host.hasAttribute('data-resting');
       if (next !== resting || (!reader.open && phase)) {
+        nuzzleQueued = false;
         resting = next;
         if (next) load('ball').catch(() => {});
         showBook(next);
       } else if (document.hidden || quiet()) {
-        if (playing && document.hidden) showBook(resting);
+        if (document.hidden) {
+          nuzzleQueued = false;
+          if (playing || phase === 'nuzzle') showBook(resting);
+        }
         if (phase === 'closing' || phase === 'opening') showBook(resting);
       }
     }
@@ -214,6 +238,7 @@
       }).catch(() => {});
     });
     document.addEventListener('ks:play-ball', play);
+    reader.addEventListener('ks:rest-nuzzle', nuzzle);
     document.addEventListener('ks:reader', sync);
     document.addEventListener('visibilitychange', sync);
     media.addEventListener('change', sync);

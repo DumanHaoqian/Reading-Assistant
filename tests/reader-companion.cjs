@@ -452,6 +452,35 @@ async function expectInsideViewport(page, locator) {
     `cropped control in ${width}×${height}: ${JSON.stringify(box)}`);
 }
 
+test('older book-edge positions restore the previous dock or free position; a new drop stays where released', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, reducedMotion: 'reduce' });
+  try {
+    const key = 'kanshan.pet.position.reader', free = { x: 0.24, y: 0.3 };
+    const pet = page.locator('.ks-pet-button');
+    await page.goto(entry.href);
+    for (const docked of [true, false]) {
+      await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
+        [key, { ...free, docked, perch: docked ? 'left' : 'right' }]);
+      await openBook(page);
+      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key), docked ? null : free);
+      assert.equal(await page.locator('.ks-pet').getAttribute('data-positioned'), docked ? null : 'true');
+      if (!docked) {
+        const { width, height } = await pet.boundingBox();
+        expectNear(await center(pet), {
+          x: 6 + width / 2 + (1440 - 12 - width) * free.x,
+          y: 6 + height / 2 + (860 - 12 - height) * free.y,
+        });
+      }
+    }
+    const cover = await page.locator('.ks-volume').boundingBox();
+    const drop = { x: cover.x + cover.width, y: cover.y + cover.height / 2 };
+    await dragPet(page, pet, drop.x, drop.y);
+    expectNear(await center(pet), drop);
+    await openBook(page);
+    expectNear(await center(pet), drop);
+  } finally { await page.close(); }
+});
+
 test('both pets move across the viewport, retain separate positions and accept keyboard moves', async () => {
   const context = await browser.newContext({ viewport: { width: 1030, height: 740 } });
   try {
