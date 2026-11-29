@@ -12,7 +12,10 @@
   }
   function markup(id) {
     return `<g class="ks-break-scene" stroke-linejoin="round" stroke-linecap="round">
-      <g clip-path="url(#${id}-frame)"><image class="ks-break-actor" width="${columns * size}" preserveAspectRatio="none"/></g>
+      <g clip-path="url(#${id}-frame)">
+        <image class="ks-break-actor" width="${columns * size}" preserveAspectRatio="none"/>
+        <g class="ks-break-wear"></g>
+      </g>
       <g class="ks-break-book">
         <path class="ks-break-back" fill="url(#${id}-book-cloth)" stroke="#29445b" stroke-width="1"/>
         <path class="ks-break-pages" fill="url(#${id}-book-right-paper)" stroke="#b8aa90" stroke-width=".7"/>
@@ -78,6 +81,7 @@
 
   function attach(svg, host, reader) {
     const actor = svg.querySelector('.ks-break-actor');
+    const clothing = window.KanshanSkin.layers(svg.querySelector('.ks-break-wear'));
     const drawBook = bindBook(svg);
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const cache = new Map();
@@ -85,7 +89,14 @@
     let phase = '', progress = 0, frame = 0, tick = 0, silentTimer = 0, generation = 0;
     let resting = false, playing = false, visibleClip = 'nap', nuzzleQueued = false;
     const quiet = () => host.dataset.quiet === 'true' || media.matches;
-    const asset = kind => 'assets/kanshan/break-' + kind + '-' + window.KanshanAppearance.outfit + '.webp';
+    let baked, overlays;
+    function readSkin() {
+      const worn = window.KanshanSkin.items();
+      baked = window.KanshanSkin.bakedGarment(worn);
+      overlays = worn.filter(item => item !== baked);
+    }
+    readSkin();
+    const asset = kind => 'assets/kanshan/break-' + kind + '-' + baked + '.webp';
     function load(kind) {
       const url = asset(kind);
       if (!cache.has(url)) {
@@ -117,6 +128,8 @@
       actor.dataset.frame = index;
       actor.setAttribute('x', -(index % columns) * size);
       actor.setAttribute('y', -Math.floor(index / columns) * size);
+      clothing.dress(kind, kind === 'nap' ? napFrames : ballFrames, overlays);
+      clothing.frame(index);
     }
     function setPhase(next) {
       phase = next;
@@ -231,6 +244,7 @@
       }
     }
     document.addEventListener('ks:appearance', () => {
+      readSkin();
       if (!phase) return;
       const kind = visibleClip;
       load(kind).then(() => {

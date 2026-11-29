@@ -250,8 +250,10 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
     assert.ok(sentence.trim());
     await page.locator('.ks-pet-button').click();
     await page.getByRole('button', { name: '设置刘看山', exact: true }).click();
-    const outfit = name => page.getByRole('radio', { name, exact: true });
-    assert.ok(await outfit('原样').isChecked());
+    const scarfOption = page.getByRole('checkbox', { name: '围巾', exact: true });
+    const vestOption = page.getByRole('radio', { name: '针织马甲', exact: true });
+    assert.ok(await page.getByRole('radio', { name: '不穿上衣', exact: true }).isChecked());
+    assert.ok(!(await scarfOption.isChecked()));
     const face = other.locator('.ks-pet-button .ks-fox[data-book-open][data-clip="idle"][data-frame="0"]');
     await face.waitFor();
     // Compare the chest only, excluding the tracking eyes and the page behind the character.
@@ -267,17 +269,28 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
       const { x, y, width, height } = await face.boundingBox();
-      return other.screenshot({ clip: {
+      const png = await other.screenshot({ clip: {
         x: Math.round(x + width * .45), y: Math.round(y + height * .52),
         width: Math.round(width * .12), height: Math.round(height * .14),
       } });
+      return other.evaluate(async url => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const canvas = new OffscreenCanvas(image.width, image.height);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        return Array.from(ctx.getImageData(0, 0, image.width, image.height).data);
+      }, 'data:image/png;base64,' + png.toString('base64'));
     }
+    // The same SVG can round an antialiased channel differently after a reload.
+    const sameFur = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 2);
     const plain = await chestPixels();
     let scarf;
-    for (const [label, id] of [['围巾', 'scarf'], ['马甲', 'vest']]) {
-      if (id === 'vest') await outfit('围巾').press('ArrowRight');
-      else await outfit(label).check();
-      assert.ok(await outfit(label).isChecked());
+    for (const [option, id] of [[scarfOption, 'scarf'], [vestOption, 'vest']]) {
+      if (id === 'vest') await scarfOption.uncheck();
+      await option.check();
+      assert.ok(await option.isChecked());
       const preview = page.locator('.ks-pet-look img[src$="wardrobe-' + id + '-poster.webp"]');
       await preview.waitFor();
       await preview.evaluate(img => img.decode());
@@ -290,8 +303,8 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
       await garment.waitFor();
       assert.ok(await garment.evaluate(layer => layer.getScreenCTM().a < 0));
       const pixels = await chestPixels();
-      assert.ok(!pixels.equals(plain), label + ' is drawn on the character');
-      if (scarf) assert.ok(!pixels.equals(scarf), 'the two outfits are visibly different');
+      assert.ok(!sameFur(pixels, plain), id + ' is drawn on the character');
+      if (scarf) assert.ok(!sameFur(pixels, scarf), 'the two outfits are visibly different');
       else scarf = pixels;
     }
     assert.equal(await followedText(), sentence);
@@ -302,14 +315,14 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
     await restored.waitFor();
     await other.locator('#open-reader').click();
     await face.locator('.ks-fox-garment[href$="wardrobe-vest-idle.webp"]').waitFor();
-    await outfit('原样').check();
-    await face.locator('.ks-fox-garment[display="none"]:not([href])').waitFor({state: 'attached'});
+    await page.getByRole('button', { name: '恢复原样', exact: true }).click();
+    await face.locator('.ks-fox-garment[href]').waitFor({state: 'detached'});
     const deadline = Date.now() + 2500;
     let restoredPixels;
     do {
       restoredPixels = await chestPixels();
-    } while (!restoredPixels.equals(plain) && Date.now() < deadline);
-    assert.ok(restoredPixels.equals(plain), 'removing the outfit restores the original fur');
+    } while (!sameFur(restoredPixels, plain) && Date.now() < deadline);
+    assert.ok(sameFur(restoredPixels, plain), 'removing the outfit restores the original fur');
   } finally { await context.close(); }
 });
 

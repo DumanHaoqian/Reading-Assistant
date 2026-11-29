@@ -8,12 +8,10 @@
       attach({source, pet}) {
         for (const host of [source, pet]) {
           const image = new Image();
-          const dress = () => { image.src = window.KanshanAppearance.poster; };
-          dress();
-          document.addEventListener('ks:appearance', dress);
           image.alt = '';
           image.className = 'ks-fox';
           host.querySelector('.ks-pet-sprite').replaceChildren(image);
+          window.KanshanSkin.attachPoster(image);
         }
         return () => {};
       },
@@ -48,14 +46,15 @@
         <g class="ks-fox-base" style="--ks-lower-clip:url(#${id}-lower);--ks-sleeves-mask:url(#${id}-book-sleeves)">
           <g clip-path="url(#${id}-frame)">
             <g class="ks-fox-anchor"><g id="${id}-art">
-              <image class="ks-fox-image" width="${size}" height="${size}" href="${window.KanshanAppearance.poster}" preserveAspectRatio="none"/>
-              <image class="ks-fox-garment" display="none" preserveAspectRatio="none"/>
+              <image class="ks-fox-image" width="${size}" height="${size}" href="${directory}official-idle-poster.webp" preserveAspectRatio="none"/>
+              <g class="ks-torso-wear"></g>
             </g></g>
           </g>
         </g>
         <g class="ks-fox-head">
           <use class="ks-fox-reading-upper" href="#${id}-art" clip-path="url(#${id}-upper)"/>
           ${eye(0)}${eye(1)}
+          <g clip-path="url(#${id}-frame)"><g class="ks-head-wear"></g></g>
         </g>
         ${window.KanshanBook.markup(id)}
       </g>${host.matches('.ks-pet') ? window.KanshanRest?.markup(id) || '' : ''}</g></svg>`;
@@ -63,7 +62,9 @@
     return {
       host, svg, head: svg.querySelector('.ks-fox-head'), anchor: svg.querySelector('.ks-fox-anchor'),
       book: window.KanshanBook.bind(svg),
-      image: svg.querySelector('.ks-fox-image'), garment: svg.querySelector('.ks-fox-garment'),
+      image: svg.querySelector('.ks-fox-image'),
+      torsoWear: window.KanshanSkin.layers(svg.querySelector('.ks-torso-wear')),
+      headWear: window.KanshanSkin.layers(svg.querySelector('.ks-head-wear')),
       eyesImage: svg.querySelector('#' + id + '-eyes'),
       eyes: Array.from(svg.querySelectorAll('.ks-fox-eye'), (socket, side) => ({
         socket, box: socket.querySelector('.ks-fox-sclera'), pupil: socket.querySelector('.ks-fox-pupil'),
@@ -123,20 +124,20 @@
     }
 
     function dress(item) {
-      const name = item.svg.dataset.clip;
-      if (!name) {
-        item.image.setAttribute('href', window.KanshanAppearance.poster);
-        return;
+      const name = item.svg.dataset.clip || 'poster';
+      const count = clips[name]?.frames.length || 1;
+      let worn = window.KanshanSkin.items();
+      if (name === 'poster') {
+        const baked = window.KanshanSkin.bakedGarment(worn);
+        item.image.setAttribute('href', directory + (baked === 'original'
+          ? 'official-idle-poster.webp' : 'wardrobe-' + baked + '-poster.webp'));
+        worn = worn.filter(part => part !== baked);
       }
-      const outfit = window.KanshanAppearance.outfit;
-      if (outfit === 'original') {
-        item.garment.setAttribute('display', 'none');
-        item.garment.removeAttribute('href');
-      } else {
-        item.garment.setAttribute('href', directory + 'wardrobe-' + outfit + '-' + name + '.webp');
-        item.garment.removeAttribute('display');
-      }
+      const onTorso = part => ['vest', 'stripe', 'scarf'].includes(part);
+      item.torsoWear.dress(name, count, worn.filter(onTorso));
+      item.headWear.dress(name, count, worn.filter(part => !onTorso(part)));
     }
+    faces.forEach(dress);
     document.addEventListener('ks:appearance', () => faces.forEach(dress));
 
     function updateEyes() {
@@ -170,10 +171,8 @@
     function render(clip, name, index) {
       const cols = columns;
       if (face.svg.dataset.clip !== name) {
-        for (const layer of [face.image, face.garment]) {
-          layer.setAttribute('width', cols * size);
-          layer.setAttribute('height', Math.ceil(clip.frames.length / cols) * size);
-        }
+        face.image.setAttribute('width', cols * size);
+        face.image.setAttribute('height', Math.ceil(clip.frames.length / cols) * size);
         face.image.setAttribute('href', clip.atlas);
         face.eyesImage.setAttribute('width', cols * clip.eyeCell);
         face.eyesImage.setAttribute('height', clip.eyeRows * clip.eyeCell);
@@ -188,10 +187,10 @@
       } else if (Number(face.svg.dataset.frame) === index) return;
       face.svg.dataset.frame = index;
       const cellX = (index % cols) * size, cellY = Math.floor(index / cols) * size;
-      for (const layer of [face.image, face.garment]) {
-        layer.setAttribute('x', -cellX);
-        layer.setAttribute('y', -cellY);
-      }
+      face.image.setAttribute('x', -cellX);
+      face.image.setAttribute('y', -cellY);
+      face.torsoWear.frame(index);
+      face.headWear.frame(index);
       // Use the fitted frame-zero grip below the book and the live idle frame above it.
       face.anchor.setAttribute('transform', `translate(${cellX} ${cellY})`);
       face.eyes.forEach((eye, side) => {

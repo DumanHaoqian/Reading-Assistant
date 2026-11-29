@@ -46,13 +46,14 @@
   const status = document.getElementById('home-status');
   const pet = document.querySelector('.home-pet');
   const petIcon = pet.querySelector('img');
-  const nativeIcon = petIcon.getAttribute('src');
+  const posterStage = document.createElement('span');
+  petIcon.replaceWith(posterStage);
+  posterStage.append(petIcon);
+  window.KanshanSkin.attachPoster(petIcon, petIcon.getAttribute('src'));
   function renderPetAppearance() {
-    const { size, mirrored, outfit, poster } = window.KanshanAppearance;
-    const customized = size !== 100 || mirrored || outfit !== 'original';
+    const { size, mirrored } = window.KanshanAppearance;
+    const customized = size !== 100 || mirrored || window.KanshanSkin.items().length > 0;
     pet.classList.toggle('customized', customized);
-    const src = customized ? poster : nativeIcon;
-    if (petIcon.getAttribute('src') !== src) petIcon.setAttribute('src', src);
   }
   renderPetAppearance();
   document.addEventListener('ks:appearance', renderPetAppearance);

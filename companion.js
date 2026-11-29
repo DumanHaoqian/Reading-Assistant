@@ -17,6 +17,13 @@
 
   const pet = document.createElement('div');
   pet.className = 'ks-pet';
+  function wardrobeGroup(label, slot, choices) {
+    const type = slot === 'accessories' ? 'checkbox' : 'radio';
+    return `<fieldset class="ks-closet-group"><legend>${label}</legend>
+      <div class="ks-pet-outfit-options">${choices.map(([value, name]) =>
+        `<label><input type="${type}" name="ks-${slot}" data-slot="${slot}" value="${value}" aria-label="${name}"><span>${name}</span></label>`
+      ).join('')}</div></fieldset>`;
+  }
   pet.innerHTML = `
     <button type="button" class="ks-pet-button" aria-label="刘看山陪读设置" title="刘看山陪读设置"
       aria-expanded="false" aria-controls="ks-pet-panel"><span class="ks-pet-sprite" aria-hidden="true"></span></button>
@@ -34,23 +41,33 @@
       <button type="button" class="ks-pet-customize" aria-controls="ks-pet-appearance">设置刘看山<span aria-hidden="true">›</span></button>
       </div>
       <div class="ks-pet-appearance" id="ks-pet-appearance" hidden>
-        <div class="ks-pet-look" aria-hidden="true"><span><img src="assets/kanshan/official-idle-poster.webp" alt=""></span></div>
-        <fieldset class="ks-pet-outfits">
-          <legend>换装</legend>
-          <div class="ks-pet-outfit-options">
-            <label><input type="radio" name="ks-outfit" value="original" checked>原样</label>
-            <label><input type="radio" name="ks-outfit" value="scarf">围巾</label>
-            <label><input type="radio" name="ks-outfit" value="vest">马甲</label>
+        <button type="button" class="ks-pet-back" aria-label="返回陪读菜单">‹ 返回</button>
+        <div class="ks-closet-preview">
+          <div class="ks-pet-look" aria-hidden="true"><span><img src="assets/kanshan/official-idle-poster.webp" alt=""></span></div>
+          <div class="ks-closet-controls">
+            <div class="ks-pet-sizing" role="group" aria-label="刘看山大小">
+              <span>大小</span>
+              <button type="button" class="ks-pet-smaller" aria-label="缩小刘看山">−</button>
+              <output aria-label="刘看山大小"></output>
+              <button type="button" class="ks-pet-larger" aria-label="放大刘看山">+</button>
+            </div>
+            <button type="button" class="ks-pet-mirror" aria-pressed="false">左右镜像<span class="ks-pet-option-value" aria-hidden="true"></span></button>
           </div>
-        </fieldset>
-        <div class="ks-pet-sizing" role="group" aria-label="刘看山大小">
-          <span>大小</span>
-          <button type="button" class="ks-pet-smaller" aria-label="缩小刘看山">−</button>
-          <output aria-label="刘看山大小"></output>
-          <button type="button" class="ks-pet-larger" aria-label="放大刘看山">+</button>
         </div>
-        <button type="button" class="ks-pet-mirror" aria-pressed="false">左右镜像<span class="ks-pet-option-value" aria-hidden="true"></span></button>
-        <button type="button" class="ks-pet-back">返回陪读菜单</button>
+        <div class="ks-pet-outfits">
+          ${wardrobeGroup('帽子', 'hat', [['none','不戴帽'],['beanie','毛线帽'],['beret','贝雷帽']])}
+          ${wardrobeGroup('上衣', 'top', [['none','不穿上衣'],['vest','针织马甲'],['stripe','海魂衫']])}
+          ${wardrobeGroup('饰品', 'accessories', [['scarf','围巾'],['glasses','圆框眼镜'],['mask','口罩']])}
+        </div>
+        <section class="ks-closet-saved" aria-labelledby="ks-saved-title">
+          <div class="ks-closet-row"><h3 id="ks-saved-title">我的搭配</h3>
+            <button type="button" class="ks-pet-clear">恢复原样</button></div>
+          <form class="ks-closet-save">
+            <input type="text" aria-label="搭配名称" placeholder="给这套搭配取个名字" maxlength="32" autocomplete="off" spellcheck="false">
+            <button type="submit">保存搭配</button>
+          </form>
+          <p class="ks-closet-status" role="status"></p><div class="ks-closet-list"></div>
+        </section>
       </div>
     </section>
     <div class="ks-pet-bubble" hidden><span role="status"></span>
@@ -61,8 +78,11 @@
   const button = find('button'), panel = find('panel'), bubble = find('bubble'), pop = find('pop');
   const remindersButton = find('reminders'), quietButton = find('quiet');
   const appearance = find('appearance'), customize = find('customize');
-  const outfits = find('outfits'), previewImage = find('look').querySelector('img');
-  let requestedPoster = previewImage.getAttribute('src');
+  const outfits = find('outfits'), closetOptions = outfits.querySelectorAll('input');
+  const saveForm = appearance.querySelector('.ks-closet-save');
+  const lookName = saveForm.querySelector('input'), savedList = appearance.querySelector('.ks-closet-list');
+  const closetStatus = appearance.querySelector('.ks-closet-status');
+  window.KanshanSkin.attachPoster(find('look').querySelector('img'));
   const smaller = find('smaller'), larger = find('larger'), mirror = find('mirror');
   const status = bubble.querySelector('[role="status"]');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -110,21 +130,13 @@
   }
 
   function renderAppearance() {
-    const { size: petSize, mirrored, sizes, outfit, poster } = petAppearance;
-    for (const option of outfits.elements) option.checked = option.value === outfit;
-    if (requestedPoster !== poster) {
-      requestedPoster = poster;
-      if (previewImage.getAttribute('src') !== poster) {
-        // Keep showing the previous outfit while the selected poster decodes.
-        const next = new Image();
-        next.src = poster;
-        next.decode().then(() => {
-          if (requestedPoster === poster) previewImage.src = poster;
-        }).catch(() => {
-          if (requestedPoster === poster) requestedPoster = previewImage.getAttribute('src');
-        });
-      }
+    const { size: petSize, mirrored, sizes, skin } = petAppearance;
+    for (const option of closetOptions) {
+      const slot = option.dataset.slot;
+      option.checked = slot === 'accessories' ? skin.accessories.includes(option.value) : skin[slot] === option.value;
     }
+    find('clear').disabled = skin.hat === 'none' && skin.top === 'none' && !skin.accessories.length;
+    renderLooks();
     pet.toggleAttribute('data-enlarged', petSize > 100);
     pet.toggleAttribute('data-large', petSize > 150);
     smaller.disabled = petSize === sizes[0];
@@ -138,7 +150,7 @@
     delete panel.dataset.pinned;
     find('menu').hidden = open;
     appearance.hidden = !open;
-    find('heading').textContent = open ? '设置刘看山' : '刘看山陪读';
+    find('heading').textContent = open ? '刘看山的衣橱' : '刘看山陪读';
     if (open) {
       // Keep repeated +/- clicks under the pointer as the character changes size.
       const box = panel.getBoundingClientRect();
@@ -170,7 +182,78 @@
     customize.focus();
   }
   find('back').addEventListener('click', backToMenu);
-  outfits.addEventListener('change', event => petAppearance.setOutfit(event.target.value));
+  outfits.addEventListener('change', ({ target }) => {
+    const { value } = target;
+    if (target.dataset.slot === 'hat') petAppearance.setHat(value);
+    if (target.dataset.slot === 'top') petAppearance.setTop(value);
+    if (target.dataset.slot === 'accessories') petAppearance.toggleAccessory(value);
+    closetStatus.textContent = '';
+  });
+  find('clear').addEventListener('click', () => {
+    petAppearance.clearSkin();
+    closetOptions[0].focus();
+    closetStatus.textContent = '已恢复原样';
+  });
+  // Keep the same buttons while looks change so keyboard focus survives a try-on.
+  function renderLooks() {
+    const { looks, skin } = petAppearance;
+    const remaining = new Map(Array.from(savedList.children, row => [row.dataset.id, row]));
+    let preceding = null;
+    for (const look of looks) {
+      let row = remaining.get(look.id);
+      remaining.delete(look.id);
+      if (!row) {
+        row = document.createElement('div');
+        row.dataset.id = look.id;
+        row.className = 'ks-closet-item';
+        row.innerHTML = '<button type="button" class="ks-look-wear"></button><button type="button" class="ks-look-delete">删除</button>';
+        savedList.insertBefore(row, preceding ? preceding.nextElementSibling : savedList.firstElementChild);
+      }
+      preceding = row;
+      const [wear, remove] = row.children;
+      wear.textContent = look.name;
+      wear.setAttribute('aria-label', '穿上 ' + look.name);
+      const wearing = skin.hat === look.skin.hat && skin.top === look.skin.top &&
+        skin.accessories.length === look.skin.accessories.length && skin.accessories.every(id => look.skin.accessories.includes(id));
+      wear.setAttribute('aria-pressed', String(wearing));
+      remove.setAttribute('aria-label', '删除 ' + look.name);
+    }
+    for (const row of remaining.values()) {
+      if (row.contains(document.activeElement)) lookName.focus();
+      row.remove();
+    }
+  }
+  document.addEventListener('ks:looks', renderLooks);
+  new ResizeObserver(() => {
+    if (!appearance.hidden) showAppearance(true);
+  }).observe(appearance.querySelector('.ks-closet-saved'));
+  saveForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const name = lookName.value.trim();
+    if (petAppearance.saveLook(name)) {
+      lookName.value = '';
+      closetStatus.textContent = '已保存「' + name + '」';
+      Array.from(savedList.children).find(row => row.firstElementChild.textContent === name)?.scrollIntoView({block:'nearest'});
+    } else {
+      if (!name) closetStatus.textContent = '先为搭配取个名字';
+      else if (petAppearance.looks.some(look => look.name === name)) closetStatus.textContent = '已有同名搭配，换个名字吧';
+      else closetStatus.textContent = '未能保存搭配，请检查浏览器的本地存储设置';
+      lookName.focus();
+    }
+  });
+  savedList.addEventListener('click', ({target}) => {
+    const row = target.closest('.ks-closet-item');
+    if (!row) return;
+    const id = row.dataset.id;
+    const name = row.firstElementChild.textContent;
+    if (target.closest('.ks-look-wear')) {
+      petAppearance.wearLook(id);
+      closetStatus.textContent = '已穿上「' + name + '」';
+    } else if (target.closest('.ks-look-delete')) {
+      closetStatus.textContent = petAppearance.deleteLook(id)
+        ? '已删除「' + name + '」' : '未能删除搭配，请检查浏览器的本地存储设置';
+    }
+  });
   for (const [control, direction] of [[smaller, -1], [larger, 1]]) {
     control.addEventListener('click', () => {
       const { sizes, size } = petAppearance;
@@ -306,14 +389,14 @@
   });
   pet.addEventListener('keydown', event => {
     if (panel.hidden || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.isComposing) { event.stopPropagation(); return; }
     if (event.key === 'Escape') {
       event.preventDefault();
       if (appearance.hidden) setPanel(false);
       else backToMenu();
-    } else if (event.key === 'Home' || event.key === 'End' ||
-               (['ArrowDown', 'ArrowUp'].includes(event.key) && !outfits.contains(event.target))) {
+    } else if (event.target.tagName !== 'INPUT' && ['Home', 'End', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault();
-      const options = Array.from((appearance.hidden ? find('menu') : appearance).querySelectorAll('button:enabled, input:checked'));
+      const options = Array.from((appearance.hidden ? find('menu') : appearance).querySelectorAll('button:enabled, input:not([type="radio"]), input:checked'));
       let next = options.indexOf(document.activeElement) + (event.key === 'ArrowUp' ? -1 : 1);
       if (event.key === 'Home') next = 0;
       if (event.key === 'End') next = options.length - 1;
