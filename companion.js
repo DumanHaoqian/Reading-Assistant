@@ -111,14 +111,14 @@
   }
   function play(pose, duration, action = pose) {
     rest();
-    if (still() || document.hidden || pet.hasAttribute('data-resting')) return;
+    if ((still() && pose !== 'nuzzle') || document.hidden || pet.hasAttribute('data-resting')) return;
     clearTimeout(blinkTimer);
     const target = reading ? pet : source;
     target.dataset.pose = pose;
     target.dataset.action = action;
     if (action === 'turn') target.dataset.turnSerial = String(++turnSerial);
     if (pose === 'hop') pop.hidden = false;
-    poseTimer = setTimeout(rest, duration);
+    if (duration != null) poseTimer = setTimeout(rest, duration);
   }
   function renderPreferences() {
     const reduced = still();
@@ -375,10 +375,10 @@
       reader.dispatchEvent(new Event('ks:rest-nuzzle'));
       return;
     }
-    if (still()) {
-      pet.dataset.pose = 'nuzzle';
-      poseTimer = setTimeout(rest, 1150);
-    } else play('nuzzle', 1150);
+    // Animated pats finish when the actor reaches its last frame, including
+    // on the first use when the sway atlas still needs to decode.
+    const staticReply = still() || !window.KanshanOfficialArt || !window.KanshanBook;
+    play('nuzzle', staticReply ? 1150 : null);
   }
   find('nuzzle').addEventListener('click', () => {
     setPanel(false);
@@ -488,7 +488,7 @@
     handle.addEventListener('pointerleave', () => { stroke = null; });
     handle.addEventListener('pointermove', event => {
       const asleep = handle === button && pet.hasAttribute('data-resting');
-      if (event.buttons || event.pointerType === 'touch' || (still() && !asleep) || !panel.hidden || !bubble.hidden) {
+      if (event.buttons || event.pointerType === 'touch' || !panel.hidden || !bubble.hidden) {
         stroke = null;
         return;
       }
@@ -516,7 +516,7 @@
     }, { passive: true });
   }
 
-  const updateGaze = window.KanshanCharacter.attach({ source, pet });
+  const updateGaze = window.KanshanCharacter.attach({ source, pet, onNuzzleEnd: rest });
   window.KanshanPosition.attach({
     source, pet, button, onMove: updateGaze,
     onDragStart(host) {

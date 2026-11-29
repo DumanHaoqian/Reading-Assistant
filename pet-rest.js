@@ -26,8 +26,7 @@
         <path class="ks-break-emblem" fill="none" stroke="#d5c59b" stroke-width=".88"/>
         <path class="ks-break-spine" fill="none" stroke="#9fb1bb" stroke-width="1.5"/>
       </g>
-      <path class="ks-break-heart" fill="#d47877" stroke="#95575d" stroke-width="1.1"
-        d="M137 53C134 51 128 46 128 42Q128 37 132 37Q135 37 137 40Q140 36 143 37Q148 38 147 43C146 47 140 51 137 53Z"/>
+      <use class="ks-break-heart" href="#${id}-heart"/>
     </g>`;
   }
 

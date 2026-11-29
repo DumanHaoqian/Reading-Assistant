@@ -29,8 +29,11 @@
     }
     function eye(side) {
       return `<g class="ks-fox-eye" visibility="hidden">
-        <rect class="ks-fox-sclera" fill="none"/>
-        <rect class="ks-fox-pupil" fill="url(#${id}-patch-${side})"/>
+        ${side === 0 ? `<ellipse class="ks-fox-blush" rx="8.5" ry="4.8" fill="url(#${id}-cheek)"/>` : ''}
+        <g class="ks-fox-expression">
+          <rect class="ks-fox-sclera" fill="none"/>
+          <rect class="ks-fox-pupil" fill="url(#${id}-patch-${side})"/>
+        </g>
       </g>`;
     }
     const sprite = host.querySelector('.ks-pet-sprite');
@@ -40,6 +43,10 @@
         <clipPath id="${id}-upper"><rect width="${size}" height="114.5"/></clipPath>
         <clipPath id="${id}-lower"><rect y="114" width="${size}" height="${size - 114}"/></clipPath>
         <image id="${id}-eyes" preserveAspectRatio="none"/>
+        <radialGradient id="${id}-cheek"><stop stop-color="#da817c" stop-opacity=".92"/>
+          <stop offset=".55" stop-color="#e99a8f" stop-opacity=".78"/><stop offset="1" stop-color="#e99a8f" stop-opacity="0"/></radialGradient>
+        <path id="${id}-heart" fill="#d47877" stroke="#95575d" stroke-width="1.1"
+          d="M137 53C134 51 128 46 128 42Q128 37 132 37Q135 37 137 40Q140 36 143 37Q148 38 147 43C146 47 140 51 137 53Z"/>
         ${eyePattern(0)}${eyePattern(1)}
       </defs>
       <g class="ks-fox-motion"><g class="ks-fox-body" style="--ks-lower-clip:url(#${id}-lower);--ks-sleeves-mask:url(#${id}-book-sleeves)">
@@ -61,6 +68,7 @@
           <g clip-path="url(#${id}-frame)"><g class="ks-head-wear"></g></g>
         </g>
         ${window.KanshanBook.markup(id)}
+        <use class="ks-nuzzle-heart" href="#${id}-heart"/>
       </g>${host.matches('.ks-pet') ? window.KanshanRest?.markup(id) || '' : ''}</g></svg>`;
     const svg = sprite.firstElementChild;
     return {
@@ -72,12 +80,13 @@
       eyesImage: svg.querySelector('#' + id + '-eyes'),
       eyes: Array.from(svg.querySelectorAll('.ks-fox-eye'), (socket, side) => ({
         socket, box: socket.querySelector('.ks-fox-sclera'), pupil: socket.querySelector('.ks-fox-pupil'),
+        blush: socket.querySelector('.ks-fox-blush'),
         pattern: svg.querySelector('#' + id + '-patch-' + side), patch: svg.querySelector('.ks-patch-' + side),
       })),
     };
   }
 
-  function attach({ source, pet }) {
+  function attach({ source, pet, onNuzzleEnd }) {
     const reader = pet.closest('dialog');
     const faces = [makeFace(source, 'ks-source'), makeFace(pet, 'ks-reader')];
     window.KanshanRest?.attach(faces[1].svg, pet, reader);
@@ -87,7 +96,9 @@
     let turn, turnFrame, lastTurnSerial;
 
     function holdingBook() {
-      return face.host.dataset.pose === 'read' && !face.host.hasAttribute('data-dragging') &&
+      const {pose, quiet} = face.host.dataset;
+      const readingPose = pose === 'read' || (pose === 'nuzzle' && quiet === 'true' && face.host === pet);
+      return readingPose && !face.host.hasAttribute('data-dragging') &&
         (!face.svg.dataset.clip || face.svg.dataset.clip === 'idle');
     }
     function stopTurn() {
@@ -204,6 +215,10 @@
         if (!bounds) return;
         const [x, y, width, height, slot = index] = bounds;
         eye.socket.setAttribute('transform', `translate(${x} ${y})`);
+        if (eye.blush) {
+          eye.blush.setAttribute('cx', width / 2 - 4);
+          eye.blush.setAttribute('cy', height / 2 + 8);
+        }
         for (const rect of [eye.box, eye.pupil]) {
           rect.setAttribute('width', width);
           rect.setAttribute('height', height);
@@ -223,6 +238,7 @@
       if (index >= clip.frames.length && activeClip !== 'idle' && !face.host.hasAttribute('data-dragging')) {
         // Keep the last displayed frame while a different requested action decodes.
         if (requested !== activeClip && ready.get(requested) !== true) return;
+        if (activeClip === 'sway' && face.host.dataset.action === 'nuzzle') onNuzzleEnd();
         choose('idle');
         return;
       }
@@ -243,7 +259,10 @@
           Promise.all([load(clip.atlas), load(clip.eyes)]).then(() => {
             ready.set(name, true);
             if (requested === name) choose(name, true);
-          }).catch(() => ready.delete(name));
+          }).catch(() => {
+            ready.delete(name);
+            if (name === 'sway' && requested === name && face.host.dataset.action === 'nuzzle') onNuzzleEnd();
+          });
         }
         return;
       }
