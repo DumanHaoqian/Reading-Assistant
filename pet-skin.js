@@ -4,18 +4,29 @@
   const ns = 'http://www.w3.org/2000/svg';
   const directory = 'assets/kanshan/';
   const tile = 192;
+  const torsoAccessories = ['scarf', 'bowtie', 'starpin'];
+
+  function isTop(item) {
+    return Object.hasOwn(window.KanshanAppearance.catalog.top, item);
+  }
+  function onTorso(item) {
+    return isTop(item) || torsoAccessories.includes(item);
+  }
 
   function items() {
     const {top, hat, accessories} = window.KanshanAppearance.skin;
-    return [top, ...['scarf', 'mask', 'glasses'].filter(item => accessories.includes(item)), hat]
-      .filter(item => item !== 'none');
+    const worn = [...torsoAccessories, 'mask', 'glasses'].filter(item => accessories.includes(item));
+    if (top !== 'none') worn.unshift(top);
+    if (accessories.includes('headphones')) worn.push('headphones');
+    if (hat !== 'none') worn.push(hat);
+    return worn;
   }
 
   // Some existing posters and break animations already contain a fitted garment.
   // Keep it behind the other items, including arms or the ball in the foreground.
   function bakedGarment(worn) {
     if (worn.includes('vest')) return 'vest';
-    return worn.includes('scarf') && !worn.includes('stripe') ? 'scarf' : 'original';
+    return worn.includes('scarf') && !worn.some(isTop) ? 'scarf' : 'original';
   }
 
   function layerUrl(item, clip) {
@@ -84,5 +95,5 @@
     document.addEventListener('ks:appearance', render);
   }
 
-  window.KanshanSkin = { items, bakedGarment, layers, attachPoster };
+  window.KanshanSkin = { items, onTorso, bakedGarment, layers, attachPoster };
 })();

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <defs>
+    <linearGradient id="band" x1="0" y1=".1" x2=".85" y2="1"><stop stop-color="#ffe19b"/><stop offset=".43" stop-color="#e7ae4f"/><stop offset="1" stop-color="#c88434"/></linearGradient>
+    <radialGradient id="cup" cx=".35" cy=".26" r=".83"><stop stop-color="#ffdc81"/><stop offset=".53" stop-color="#f0b750"/><stop offset="1" stop-color="#cf8a39"/></radialGradient>
+    <linearGradient id="pad" x2=".95" y2=".3"><stop stop-color="#3a312c"/><stop offset=".43" stop-color="#625043"/><stop offset="1" stop-color="#342d2a"/></linearGradient>
+  </defs>
+  <!-- The arched padding sits behind the white ear tips. The swivel and
+       left cup are in front of the near temple. -->
+  <g id="back">
+    <path d="M62.3 65Q56.1 35.4 78.5 25.6Q94.9 18.5 108.9 24.6Q127.8 32.9 128.5 59.3" fill="none" stroke="#845b3b" stroke-width="7.5" stroke-linecap="round"/>
+    <path d="M62 60.7Q59.8 33.4 81.4 25.8Q96.1 20.4 109.6 26.4Q125.4 34.6 126.8 56.1" fill="none" stroke="url(#band)" stroke-width="5.6" stroke-linecap="round"/>
+    <path d="M68.1 35.7Q78.2 23 94.5 23" fill="none" stroke="#ffe7a7" stroke-width="1.1" stroke-linecap="round"/>
+    <path d="M124 48Q128 53 128.2 62.4" fill="none" stroke="#665b50" stroke-width="2.2"/>
+    <ellipse cx="127.1" cy="66.2" rx="6.7" ry="11.3" transform="rotate(-13 127.1 66.2)" fill="url(#pad)" stroke="#785739" stroke-width=".75"/>
+    <ellipse cx="129.4" cy="65.6" rx="4.9" ry="9.3" transform="rotate(-13 129.4 65.6)" fill="url(#cup)"/>
+  </g>
+  <g id="front">
+    <path d="M62.1 49.8Q60 53.5 60.9 61" fill="none" stroke="#624b36" stroke-width="3.3" stroke-linecap="round"/>
+    <path d="M61.5 50Q60.6 54 61.2 57.2" fill="none" stroke="#ded4b5" stroke-width="1.2" stroke-linecap="round"/>
+    <ellipse cx="65.4" cy="66.3" rx="8.7" ry="12" transform="rotate(7 65.4 66.3)" fill="url(#pad)" stroke="#4e4136" stroke-width=".9"/>
+    <ellipse cx="62.4" cy="65.7" rx="7.8" ry="11" transform="rotate(8 62.4 65.7)" fill="url(#cup)" stroke="#a26e34" stroke-width="1.15"/>
+    <path d="M58 62Q59 57.5 62.3 57M57.5 64l-.1 1.5" fill="none" stroke="#ffe4a0" stroke-width="1.2" stroke-linecap="round"/>
+    <path d="M62.2 53.2Q65.4 54 67.7 57.8L69.1 62.4" fill="none" stroke="#b18344" stroke-width="2.1" stroke-linecap="round"/>
+    <circle cx="67.6" cy="60" r="1.15" fill="#fff0b8" stroke="#987044" stroke-width=".65"/>
+  </g>
+</svg>

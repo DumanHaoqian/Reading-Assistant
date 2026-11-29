@@ -22,14 +22,14 @@
 .ks-fox[data-break-phase] .ks-fox-body { visibility: hidden; }
 .ks-fox[data-break-phase] .ks-break-scene { display: inline; }
 .ks-fox-reading-upper, .ks-fox-book { display: none; }
-.ks-fox:not([data-book-open]) .ks-fox-anchor { transform: none; }
+.ks-fox[data-book-open] .ks-fox-anchor { transform: var(--ks-grip-frame, none); }
 .ks-fox[data-book-open] .ks-fox-base {
   clip-path: var(--ks-lower-clip);
-  mask: var(--ks-sleeves-mask);
 }
+.ks-fox[data-book-open] :is(.ks-fox-base, .ks-fox-clothes) { mask: var(--ks-sleeves-mask); }
 .ks-fox[data-book-open] .ks-fox-reading-upper,
 .ks-fox[data-book-open] .ks-fox-book { display: inline; }
-.ks-fox[data-book-open] .ks-fox-head { transform: skewX(-1.7deg) scaleY(.96); }
+.ks-fox[data-book-open] .ks-fox-head { transform: var(--ks-head-pose, skewX(-1.7deg) scaleY(.96)); }
 
 @media (prefers-reduced-motion: no-preference) {
   [data-quiet="false"] .ks-fox[data-break-phase="nuzzle"] .ks-break-scene {

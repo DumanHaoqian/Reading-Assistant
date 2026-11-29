@@ -17,12 +17,14 @@
 
   const pet = document.createElement('div');
   pet.className = 'ks-pet';
-  function wardrobeGroup(label, slot, choices) {
+  function wardrobeGroup(label, slot, hint = '') {
     const type = slot === 'accessories' ? 'checkbox' : 'radio';
-    return `<fieldset class="ks-closet-group"><legend>${label}</legend>
+    const choices = Object.entries(window.KanshanAppearance.catalog[slot]);
+    const hintId = 'ks-closet-' + slot + '-hint';
+    return `<fieldset class="ks-closet-group" data-group="${slot}"${hint ? ' aria-describedby="' + hintId + '"' : ''}><legend>${label}</legend>
       <div class="ks-pet-outfit-options">${choices.map(([value, name]) =>
         `<label><input type="${type}" name="ks-${slot}" data-slot="${slot}" value="${value}" aria-label="${name}"><span>${name}</span></label>`
-      ).join('')}</div></fieldset>`;
+      ).join('')}</div>${hint ? `<p class="ks-closet-hint" id="${hintId}">${hint}</p>` : ''}</fieldset>`;
   }
   pet.innerHTML = `
     <button type="button" class="ks-pet-button" aria-label="刘看山陪读设置" title="刘看山陪读设置"
@@ -55,9 +57,9 @@
           </div>
         </div>
         <div class="ks-pet-outfits">
-          ${wardrobeGroup('帽子', 'hat', [['none','不戴帽'],['beanie','毛线帽'],['beret','贝雷帽']])}
-          ${wardrobeGroup('上衣', 'top', [['none','不穿上衣'],['vest','针织马甲'],['stripe','海魂衫']])}
-          ${wardrobeGroup('饰品', 'accessories', [['scarf','围巾'],['glasses','圆框眼镜'],['mask','口罩']])}
+          ${wardrobeGroup('帽子', 'hat')}
+          ${wardrobeGroup('上衣', 'top')}
+          ${wardrobeGroup('饰品', 'accessories', '围巾和小领结可选其一。')}
         </div>
         <section class="ks-closet-saved" aria-labelledby="ks-saved-title">
           <div class="ks-closet-row"><h3 id="ks-saved-title">我的搭配</h3>

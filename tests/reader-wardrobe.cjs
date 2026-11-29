@@ -88,3 +88,58 @@ test('combined clothing stays on during sleep, catch and return to the book', as
     assert.deepEqual(await readSkin(page), {...full,hat:'beanie'});
   } finally { await page.close(); }
 });
+
+test('new outfits keep their layers when switching neckwear, saving, and taking a break', async () => {
+  const page = await browser.newPage({viewport:{width:390,height:844}, reducedMotion:'reduce'});
+  try {
+    await page.goto(entry.href);
+    await openCloset(page);
+    const option = (role, name) => page.getByRole(role, {name, exact:true});
+    const neckwear = name => option('checkbox',name);
+    await option('radio','渔夫帽').check();
+    await option('radio','鹅黄雨衣').check();
+    await option('checkbox','头戴耳机').check();
+    await option('checkbox','星星胸针').check();
+    await neckwear('围巾').check();
+    const poster = page.locator('.ks-pet-look');
+    const visibleItems = root => root.locator('image[data-skin-item]').evaluateAll(nodes => nodes.map(n => n.dataset.skinItem));
+    const scarfLook = await visibleItems(poster);
+    assert.ok(scarfLook.indexOf('scarf') > scarfLook.indexOf('raincoat') && scarfLook.includes('raincoat'),
+      'the scarf is layered above the raincoat on the closet preview');
+    assert.ok(scarfLook.includes('headphones') && scarfLook.indexOf('headphones') < scarfLook.indexOf('bucket'),
+      'the hat brim covers the headphone band');
+    await neckwear('小领结').check();
+    assert.equal(await neckwear('围巾').isChecked(), false);
+    await neckwear('围巾').check();
+    assert.equal(await neckwear('小领结').isChecked(), false);
+    await neckwear('围巾').uncheck();
+    assert.deepEqual(new Set((await readSkin(page)).accessories), new Set(['headphones','starpin']));
+    await option('radio','工装背带裤').check();
+    await neckwear('小领结').check();
+    await option('textbox','搭配名称').fill('手作日');
+    await option('button','保存搭配').click();
+    await option('radio','针织开衫').check();
+    assert.ok((await visibleItems(poster)).includes('cardigan'));
+    await page.reload();
+    await openCloset(page);
+    await option('button','穿上 手作日').click();
+    const expected = ['overalls','bucket','bowtie','headphones','starpin'].sort();
+    assert.deepEqual((await visibleItems(poster)).sort(),expected);
+    await page.locator('.ks-pet-back').click();
+    await page.locator('.ks-pet-break').click();
+    for (const phase of ['nap','ball']) {
+      if (phase === 'ball') await page.locator('.ks-pet-play-ball').click();
+      const layers = page.locator('.ks-pet .ks-fox[data-break-phase="' + phase + '"] .ks-break-wear');
+      await layers.locator('image[href$="-' + phase + '.webp"]').first().waitFor();
+      assert.deepEqual((await visibleItems(layers)).sort(),expected);
+      await layers.locator('image').evaluateAll(images => Promise.all(images.map(node => {
+        const img = new Image();
+        img.src = node.getAttribute('href');
+        return img.decode();
+      })));
+    }
+    await page.locator('.ks-pet-continue').click();
+    await page.locator('.ks-fox[data-book-open]:not([data-break-phase])').waitFor();
+    assert.deepEqual((await visibleItems(page.locator('.ks-pet .ks-fox-body'))).sort(),expected);
+  } finally { await page.close(); }
+});

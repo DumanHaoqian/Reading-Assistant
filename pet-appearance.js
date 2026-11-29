@@ -2,19 +2,35 @@
   'use strict';
 
   const sizes = Object.freeze([75, 100, 125, 150, 175, 200, 225, 250, 275, 300]);
-  const hats = ['none', 'beanie', 'beret'], tops = ['none', 'vest', 'stripe'];
-  const accessories = ['scarf', 'glasses', 'mask'];
+  const catalog = Object.freeze({
+    hat: Object.freeze({none: '不戴帽', beanie: '毛线帽', beret: '贝雷帽', bucket: '渔夫帽'}),
+    top: Object.freeze({
+      none: '不穿上衣', vest: '针织马甲', stripe: '海魂衫',
+      raincoat: '鹅黄雨衣', cardigan: '针织开衫', overalls: '工装背带裤',
+    }),
+    accessories: Object.freeze({
+      scarf: '围巾', bowtie: '小领结', starpin: '星星胸针',
+      glasses: '圆框眼镜', mask: '口罩', headphones: '头戴耳机',
+    }),
+  });
+  const neckwear = ['scarf', 'bowtie'];
   const sizeKey = 'kanshan.pet.size', mirrorKey = 'kanshan.pet.mirrored';
   const skinKey = 'kanshan.pet.skin', legacyKey = 'kanshan.pet.outfit';
   const lookPrefix = 'kanshan.pet.look.';
   const looks = new Map();
   let size = 100, mirrored = false, skin = normalize(), localOnly = false;
 
+  function hasItem(slot, item) {
+    return typeof item === 'string' && Object.hasOwn(catalog[slot], item);
+  }
   function normalize(value) {
+    const selected = Array.isArray(value?.accessories) ? value.accessories : [];
+    const neck = neckwear.find(item => selected.includes(item));
     return Object.freeze({
-      hat: hats.includes(value?.hat) ? value.hat : 'none',
-      top: tops.includes(value?.top) ? value.top : 'none',
-      accessories: Object.freeze(accessories.filter(item => Array.isArray(value?.accessories) && value.accessories.includes(item))),
+      hat: hasItem('hat', value?.hat) ? value.hat : 'none',
+      top: hasItem('top', value?.top) ? value.top : 'none',
+      accessories: Object.freeze(Object.keys(catalog.accessories).filter(item =>
+        selected.includes(item) && (!neckwear.includes(item) || item === neck))),
     });
   }
   function readSkin() {
@@ -84,6 +100,7 @@
     get skin() { return skin; },
     get looks() { return [...looks.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')); },
     sizes,
+    catalog,
     setSize(value) {
       if (!sizes.includes(value) || value === size) return;
       size = value;
@@ -95,12 +112,15 @@
       persist(mirrorKey, String(mirrored));
       render();
     },
-    setHat(hat) { if (hats.includes(hat)) wear({...latestSkin(), hat}); },
-    setTop(top) { if (tops.includes(top)) wear({...latestSkin(), top}); },
+    setHat(hat) { if (hasItem('hat', hat)) wear({...latestSkin(), hat}); },
+    setTop(top) { if (hasItem('top', top)) wear({...latestSkin(), top}); },
     toggleAccessory(item) {
-      if (!accessories.includes(item)) return;
+      if (!hasItem('accessories', item)) return;
       const current = latestSkin(), selected = current.accessories;
-      wear({...current, accessories: selected.includes(item) ? selected.filter(i => i !== item) : [...selected, item]});
+      const next = selected.filter(other =>
+        other !== item && !(neckwear.includes(item) && neckwear.includes(other)));
+      if (!selected.includes(item)) next.push(item);
+      wear({...current, accessories: next});
     },
     clearSkin() { wear(null); },
     saveLook(value) {

@@ -42,25 +42,29 @@
         <image id="${id}-eyes" preserveAspectRatio="none"/>
         ${eyePattern(0)}${eyePattern(1)}
       </defs>
-      <g class="ks-fox-motion"><g class="ks-fox-body">
-        <g class="ks-fox-base" style="--ks-lower-clip:url(#${id}-lower);--ks-sleeves-mask:url(#${id}-book-sleeves)">
+      <g class="ks-fox-motion"><g class="ks-fox-body" style="--ks-lower-clip:url(#${id}-lower);--ks-sleeves-mask:url(#${id}-book-sleeves)">
+        <g class="ks-fox-base">
           <g clip-path="url(#${id}-frame)">
-            <g class="ks-fox-anchor"><g id="${id}-art">
-              <image class="ks-fox-image" width="${size}" height="${size}" href="${directory}official-idle-poster.webp" preserveAspectRatio="none"/>
-              <g class="ks-torso-wear"></g>
-            </g></g>
+            <g class="ks-fox-anchor">
+              <image id="${id}-art" class="ks-fox-image" width="${size}" height="${size}" href="${directory}official-idle-poster.webp" preserveAspectRatio="none"/>
+            </g>
           </g>
         </g>
         <g class="ks-fox-head">
           <use class="ks-fox-reading-upper" href="#${id}-art" clip-path="url(#${id}-upper)"/>
           ${eye(0)}${eye(1)}
+        </g>
+        <g class="ks-fox-clothes" clip-path="url(#${id}-frame)">
+          <g class="ks-fox-anchor"><g class="ks-torso-wear"></g></g>
+        </g>
+        <g class="ks-fox-head">
           <g clip-path="url(#${id}-frame)"><g class="ks-head-wear"></g></g>
         </g>
         ${window.KanshanBook.markup(id)}
       </g>${host.matches('.ks-pet') ? window.KanshanRest?.markup(id) || '' : ''}</g></svg>`;
     const svg = sprite.firstElementChild;
     return {
-      host, svg, head: svg.querySelector('.ks-fox-head'), anchor: svg.querySelector('.ks-fox-anchor'),
+      host, svg,
       book: window.KanshanBook.bind(svg),
       image: svg.querySelector('.ks-fox-image'),
       torsoWear: window.KanshanSkin.layers(svg.querySelector('.ks-torso-wear')),
@@ -90,7 +94,7 @@
       if (!turn) return;
       cancelAnimationFrame(turnFrame);
       turn.face.book.setTurn(0, 1);
-      turn.face.head.style.removeProperty('transform');
+      turn.face.svg.style.removeProperty('--ks-head-pose');
       turn = null;
       updateGaze();
     }
@@ -102,7 +106,7 @@
       // Lower the chin toward the raised paper, keeping the paws and feet planted.
       const bend = Math.sin(Math.PI * progress) ** 2;
       const lean = -1.7 - 1.3 * turn.side * Math.sin(2 * Math.PI * progress);
-      face.head.style.transform = `skewX(${lean}deg) scaleY(${.96 - .036 * bend})`;
+      face.svg.style.setProperty('--ks-head-pose', `skewX(${lean}deg) scaleY(${.96 - .036 * bend})`);
       updateGaze();
       if ((turn.velocity > 0 && progress === 1) || (turn.velocity < 0 && progress === 0)) stopTurn();
       else turnFrame = requestAnimationFrame(stepTurn);
@@ -133,7 +137,7 @@
           ? 'official-idle-poster.webp' : 'wardrobe-' + baked + '-poster.webp'));
         worn = worn.filter(part => part !== baked);
       }
-      const onTorso = part => ['vest', 'stripe', 'scarf'].includes(part);
+      const { onTorso } = window.KanshanSkin;
       item.torsoWear.dress(name, count, worn.filter(onTorso));
       item.headWear.dress(name, count, worn.filter(part => !onTorso(part)));
     }
@@ -192,7 +196,7 @@
       face.torsoWear.frame(index);
       face.headWear.frame(index);
       // Use the fitted frame-zero grip below the book and the live idle frame above it.
-      face.anchor.setAttribute('transform', `translate(${cellX} ${cellY})`);
+      face.svg.style.setProperty('--ks-grip-frame', `translate(${cellX}px, ${cellY}px)`);
       face.eyes.forEach((eye, side) => {
         const bounds = side ? clip.farEyes?.[index] : clip.frames[index];
         eye.bounds = bounds;
