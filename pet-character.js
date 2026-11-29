@@ -58,7 +58,7 @@
           ${eye(0)}${eye(1)}
         </g>
         ${window.KanshanBook.markup(id)}
-      </g></g></svg>`;
+      </g>${host.matches('.ks-pet') ? window.KanshanRest?.markup(id) || '' : ''}</g></svg>`;
     const svg = sprite.firstElementChild;
     return {
       host, svg, head: svg.querySelector('.ks-fox-head'), anchor: svg.querySelector('.ks-fox-anchor'),
@@ -75,6 +75,7 @@
   function attach({ source, pet }) {
     const reader = pet.closest('dialog');
     const faces = [makeFace(source, 'ks-source'), makeFace(pet, 'ks-reader')];
+    window.KanshanRest?.attach(faces[1].svg, pet, reader);
     const ready = new Map();
     let face = faces[0], activeClip = 'idle', requested = '', previousAction, cursor;
     let began = performance.now(), pausedAt = null, timer, gazeFrame = 0, movingUntil = 0;
@@ -223,7 +224,7 @@
         return;
       }
       render(clip, activeClip, index % clip.frames.length);
-      if (!still) timer = setTimeout(paint, frameTime - elapsed % frameTime);
+      if (!still && !face.host.hasAttribute('data-resting')) timer = setTimeout(paint, frameTime - elapsed % frameTime);
     }
     function load(url) {
       const image = new Image();
@@ -275,7 +276,7 @@
     }
     for (const item of faces) {
       new MutationObserver(synchronize).observe(item.host, {
-        attributes: true, attributeFilter: ['data-action','data-pose','data-dragging','data-quiet','data-turn-serial'],
+        attributes: true, attributeFilter: ['data-action','data-pose','data-dragging','data-quiet','data-turn-serial','data-resting'],
       });
       const moving = () => { movingUntil = performance.now() + 700; updateGaze(); };
       item.host.addEventListener('animationstart', moving);

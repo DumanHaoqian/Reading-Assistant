@@ -24,6 +24,8 @@
       <h2 class="ks-pet-heading" id="ks-pet-heading">刘看山陪读</h2>
       <div class="ks-pet-menu">
       <button type="button" class="ks-pet-resume">接着这句读</button>
+      <button type="button" class="ks-pet-break" title="夹住当前位置，暂停专注提醒">歇一会儿</button>
+      <button type="button" class="ks-pet-perch">坐到书边</button>
       <button type="button" class="ks-pet-nuzzle">摸摸头</button>
       <button type="button" class="ks-pet-reminders" aria-pressed="false" title="超过本页预计阅读时间两分钟时提醒一次">
         <span class="ks-pet-option-label">专注提醒</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
@@ -78,7 +80,7 @@
     clearTimeout(poseTimer);
     clearTimeout(blinkTimer);
     pop.hidden = true;
-    pet.dataset.pose = reading ? 'read' : 'idle';
+    pet.dataset.pose = pet.hasAttribute('data-resting') ? 'rest' : reading ? 'read' : 'idle';
     source.dataset.pose = 'idle';
     delete pet.dataset.action;
     delete source.dataset.action;
@@ -88,7 +90,7 @@
   }
   function play(pose, duration, action = pose) {
     rest();
-    if (still() || document.hidden) return;
+    if (still() || document.hidden || pet.hasAttribute('data-resting')) return;
     clearTimeout(blinkTimer);
     const target = reading ? pet : source;
     target.dataset.pose = pose;
@@ -202,7 +204,7 @@
   }
   function syncClock() {
     stopClock();
-    if (!reading || !reminders || notified || document.hidden || !panel.hidden || contentsOpen) return;
+    if (!reading || pet.hasAttribute('data-resting') || !reminders || notified || document.hidden || !panel.hidden || contentsOpen) return;
     startedAt = performance.now();
     clockTimer = setTimeout(() => {
       stopClock();
@@ -227,6 +229,13 @@
     status.textContent = '要接着这页读吗？';
     play('blow', 850);
   }
+  function syncBreak(active) {
+    pet.toggleAttribute('data-resting', active);
+    find('break').disabled = active;
+    find('nuzzle').disabled = active;
+    find('preview').disabled = active;
+    find('resume').textContent = active ? '回到书签' : '接着这句读';
+  }
   function setPanel(open, returnFocus = true) {
     panel.hidden = !open;
     showAppearance(false);
@@ -234,7 +243,7 @@
     if (open) {
       hideReminder();
       play('wave', 700);
-      find('resume').disabled = reader.querySelector('.ks-follow').disabled;
+      find('resume').disabled = !pet.hasAttribute('data-resting') && reader.querySelector('.ks-follow').disabled;
       panel.querySelector('button:enabled').focus({preventScroll: true});
     } else {
       if (returnFocus) button.focus({preventScroll: true});
@@ -244,6 +253,14 @@
   }
 
   button.addEventListener('click', () => setPanel(panel.hidden));
+  find('break').addEventListener('click', () => {
+    setPanel(false, false);
+    reader.dispatchEvent(new Event('ks:pause-reading'));
+  });
+  find('perch').addEventListener('click', () => {
+    setPanel(false);
+    document.dispatchEvent(new Event('ks:toggle-perch'));
+  });
   remindersButton.addEventListener('click', () => {
     reminders = !reminders;
     save('reminders', reminders);
@@ -262,6 +279,10 @@
   });
   find('resume').addEventListener('click', () => {
     setPanel(false);
+    if (pet.hasAttribute('data-resting')) {
+      reader.querySelector('.ks-pet-continue').click();
+      return;
+    }
     const follow = reader.querySelector('.ks-follow');
     if (follow.getAttribute('aria-pressed') !== 'true') follow.click();
     follow.focus({preventScroll: true});
@@ -318,6 +339,7 @@
       case 'open':
         stopClock();
         reading = true;
+        syncBreak(detail.resting);
         contentsOpen = false;
         elapsed = 0;
         notified = false;
@@ -328,8 +350,16 @@
       case 'close':
         stopClock();
         reading = false;
+        syncBreak(false);
         hideReminder();
         setPanel(false, false);
+        break;
+      case 'pause':
+      case 'resume':
+        syncBreak(detail.resting);
+        hideReminder();
+        rest();
+        syncClock();
         break;
       case 'turn': {
         if (!reading) break;

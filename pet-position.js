@@ -45,14 +45,16 @@
       const key = 'kanshan.pet.position.' + surface;
       const inReader = surface === 'reader';
       const description = inReader
-        ? '点一下打开陪读设置，拖动可自由移动。用 Alt 加方向键移动位置。'
+        ? '点击打开陪读设置，拖到书页外沿可以坐下。用 Alt 加方向键移动位置。'
         : '点一下进入陪读，拖动可自由移动。用方向键移动位置。';
       handle.title = '刘看山 · ' + description;
       handle.setAttribute('aria-description', description);
       handle.setAttribute('aria-keyshortcuts', Object.keys(arrows).map(k => (inReader ? 'Alt+' : '') + k).join(' '));
       const panel = host.querySelector('.ks-pet-panel');
       const bubble = host.querySelector('.ks-pet-bubble');
+      const perch = inReader && window.KanshanPerch?.attach(host);
       let saved = readPosition(key), gesture = null, suppressClick = false, landingTimer, tiltTimer;
+      if (perch && ['left', 'right'].includes(saved?.perch)) perch.set(saved.perch);
 
       function bounds() {
         const view = viewport();
@@ -93,12 +95,19 @@
       }
       function persist(position) {
         saved = position;
-        try { localStorage.setItem(key, JSON.stringify(position)); } catch { /* Retain it for this visit. */ }
+        try {
+          if (position) localStorage.setItem(key, JSON.stringify(position));
+          else localStorage.removeItem(key);
+        } catch { /* Retain it for this visit. */ }
       }
       function restore() {
         if (!host.getClientRects().length) return;
         if (gesture?.moved) {
           moveToPointer(gesture.x, gesture.y);
+        } else if (perch && host.dataset.perched) {
+          host.dataset.positioned = 'true';
+          const area = bounds(), seat = perch.position(area);
+          place(seat.x, seat.y, area);
         } else if (saved) {
           host.dataset.positioned = 'true';
           const area = bounds();
@@ -126,10 +135,22 @@
         if (!ended.moved) return;
         suppressClick = true;
         if (commit) {
+          const side = perch && (perch.dropSide(ended.x, ended.y, perch.rect()) ||
+            (!ended.seat && perch.dropSide(ended.x, ended.y, ended.paper)));
+          if (side) {
+            persist({ x: saved?.x ?? ended.position.x, y: saved?.y ?? ended.position.y,
+              docked: !saved || saved.docked === true, perch: side });
+            perch.set(side, host.dataset.quiet !== 'true');
+            restore();
+            return;
+          }
           persist(ended.position);
           host.dataset.landing = 'true';
           landingTimer = setTimeout(() => delete host.dataset.landing, 450);
-        } else restore();
+        } else {
+          if (ended.seat) perch.set(ended.seat);
+          restore();
+        }
       }
 
       handle.addEventListener('pointerdown', event => {
@@ -138,7 +159,8 @@
         event.preventDefault();
         const box = host.getBoundingClientRect();
         gesture = { id: event.pointerId, x: event.clientX, y: event.clientY,
-          grabX: event.clientX - box.left, grabY: event.clientY - box.top, moved: false };
+          grabX: event.clientX - box.left, grabY: event.clientY - box.top, moved: false,
+          seat: host.dataset.perched, paper: perch && perch.rect() };
         suppressClick = false;
         clearTimeout(landingTimer);
         delete host.dataset.landing;
@@ -150,6 +172,7 @@
         if (!gesture.moved) {
           if (Math.hypot(dx, dy) < 6) return;
           gesture.moved = true;
+          if (gesture.seat) perch.set(null);
           host.dataset.positioned = 'true';
           host.dataset.dragging = 'true';
           onDragStart?.(host);
@@ -195,9 +218,24 @@
         const [dx, dy] = arrows[event.key];
         const step = event.shiftKey ? 48 : 16;
         const box = host.getBoundingClientRect();
+        if (perch && host.dataset.perched) perch.set(null);
         host.dataset.positioned = 'true';
         persist(place(box.left + dx * step, box.top + dy * step, bounds()));
       });
+
+      if (perch) {
+        document.addEventListener('ks:toggle-perch', () => {
+          if (!host.closest('dialog').open) return;
+          const box = host.getBoundingClientRect();
+          const area = bounds();
+          const side = host.dataset.perched ? null : box.left + box.width / 2 < area.view.left + area.view.width / 2 ? 'left' : 'right';
+          const lastFree = saved || place(box.left, box.top, area);
+          if (side) persist({x: lastFree.x, y: lastFree.y, docked: !saved, perch: side});
+          else persist(saved?.docked ? null : {x: lastFree.x, y: lastFree.y});
+          perch.set(side, host.dataset.quiet !== 'true');
+          restore();
+        });
+      }
 
       // Carry the previous source page's left-side choice into free positioning.
       if (!inReader && !saved) {
@@ -215,6 +253,7 @@
       window.visualViewport?.addEventListener('scroll', restore);
       const observer = new ResizeObserver(restore);
       for (const node of [host, panel, bubble]) if (node) observer.observe(node);
+      if (perch) observer.observe(perch.volume);
       document.addEventListener('ks:reader', ({ detail }) => {
         if (detail.type === 'open' || detail.type === 'close') {
           stop(false);

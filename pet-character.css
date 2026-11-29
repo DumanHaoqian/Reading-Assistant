@@ -16,6 +16,9 @@
 .ks-fox-motion { transform-origin: 50% 89%; }
 .ks-fox-body { transform-origin: 49% 40%; }
 .ks-fox-head { transform-origin: 0 114px; }
+.ks-break-scene { display: none; }
+.ks-fox[data-break-phase] .ks-fox-body { visibility: hidden; }
+.ks-fox[data-break-phase] .ks-break-scene { display: inline; }
 .ks-fox-reading-upper, .ks-fox-book { display: none; }
 .ks-fox:not([data-book-open]) .ks-fox-anchor { transform: none; }
 .ks-fox[data-book-open] .ks-fox-base {
