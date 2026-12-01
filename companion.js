@@ -17,15 +17,6 @@
 
   const pet = document.createElement('div');
   pet.className = 'ks-pet';
-  function wardrobeGroup(label, slot, hint = '') {
-    const type = slot === 'accessories' ? 'checkbox' : 'radio';
-    const choices = Object.entries(window.KanshanAppearance.catalog[slot]);
-    const hintId = 'ks-closet-' + slot + '-hint';
-    return `<fieldset class="ks-closet-group" data-group="${slot}"${hint ? ' aria-describedby="' + hintId + '"' : ''}><legend>${label}</legend>
-      <div class="ks-pet-outfit-options">${choices.map(([value, name]) =>
-        `<label><input type="${type}" name="ks-${slot}" data-slot="${slot}" value="${value}" aria-label="${name}"><span>${name}</span></label>`
-      ).join('')}</div>${hint ? `<p class="ks-closet-hint" id="${hintId}">${hint}</p>` : ''}</fieldset>`;
-  }
   pet.innerHTML = `
     <button type="button" class="ks-pet-button" aria-label="刘看山陪读设置" title="刘看山陪读设置"
       aria-expanded="false" aria-controls="ks-pet-panel"><span class="ks-pet-sprite" aria-hidden="true"></span></button>
@@ -33,7 +24,6 @@
       <h2 class="ks-pet-heading" id="ks-pet-heading">刘看山陪读</h2>
       <div class="ks-pet-menu">
       <button type="button" class="ks-pet-resume">接着这句读</button>
-      <button type="button" class="ks-pet-break" title="夹住当前位置，暂停专注提醒">歇一会儿</button>
       <button type="button" class="ks-pet-nuzzle">摸摸头</button>
       <button type="button" class="ks-pet-reminders" aria-pressed="false" title="超过本页预计阅读时间两分钟时提醒一次">
         <span class="ks-pet-option-label">专注提醒</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
@@ -43,33 +33,23 @@
       <button type="button" class="ks-pet-customize" aria-controls="ks-pet-appearance">设置刘看山<span aria-hidden="true">›</span></button>
       </div>
       <div class="ks-pet-appearance" id="ks-pet-appearance" hidden>
-        <button type="button" class="ks-pet-back" aria-label="返回陪读菜单">‹ 返回</button>
-        <div class="ks-closet-preview">
-          <div class="ks-pet-look" aria-hidden="true"><span><img src="assets/kanshan/official-idle-poster.webp" alt=""></span></div>
-          <div class="ks-closet-controls">
-            <div class="ks-pet-sizing" role="group" aria-label="刘看山大小">
-              <span>大小</span>
-              <button type="button" class="ks-pet-smaller" aria-label="缩小刘看山">−</button>
-              <output aria-label="刘看山大小"></output>
-              <button type="button" class="ks-pet-larger" aria-label="放大刘看山">+</button>
-            </div>
-            <button type="button" class="ks-pet-mirror" aria-pressed="false">左右镜像<span class="ks-pet-option-value" aria-hidden="true"></span></button>
+        <div class="ks-pet-look" aria-hidden="true"><span><img src="assets/kanshan/official-idle-poster.webp" alt=""></span></div>
+        <fieldset class="ks-pet-outfits">
+          <legend>换装</legend>
+          <div class="ks-pet-outfit-options">
+            <label><input type="radio" name="ks-outfit" value="original" checked>原样</label>
+            <label><input type="radio" name="ks-outfit" value="scarf">围巾</label>
+            <label><input type="radio" name="ks-outfit" value="vest">马甲</label>
           </div>
+        </fieldset>
+        <div class="ks-pet-sizing" role="group" aria-label="刘看山大小">
+          <span>大小</span>
+          <button type="button" class="ks-pet-smaller" aria-label="缩小刘看山">−</button>
+          <output aria-label="刘看山大小"></output>
+          <button type="button" class="ks-pet-larger" aria-label="放大刘看山">+</button>
         </div>
-        <div class="ks-pet-outfits">
-          ${wardrobeGroup('帽子', 'hat')}
-          ${wardrobeGroup('上衣', 'top')}
-          ${wardrobeGroup('饰品', 'accessories', '围巾和小领结可选其一。')}
-        </div>
-        <section class="ks-closet-saved" aria-labelledby="ks-saved-title">
-          <div class="ks-closet-row"><h3 id="ks-saved-title">我的搭配</h3>
-            <button type="button" class="ks-pet-clear">恢复原样</button></div>
-          <form class="ks-closet-save">
-            <input type="text" aria-label="搭配名称" placeholder="给这套搭配取个名字" maxlength="32" autocomplete="off" spellcheck="false">
-            <button type="submit">保存搭配</button>
-          </form>
-          <p class="ks-closet-status" role="status"></p><div class="ks-closet-list"></div>
-        </section>
+        <button type="button" class="ks-pet-mirror" aria-pressed="false">左右镜像<span class="ks-pet-option-value" aria-hidden="true"></span></button>
+        <button type="button" class="ks-pet-back">返回陪读菜单</button>
       </div>
     </section>
     <div class="ks-pet-bubble" hidden><span role="status"></span>
@@ -80,11 +60,8 @@
   const button = find('button'), panel = find('panel'), bubble = find('bubble'), pop = find('pop');
   const remindersButton = find('reminders'), quietButton = find('quiet');
   const appearance = find('appearance'), customize = find('customize');
-  const outfits = find('outfits'), closetOptions = outfits.querySelectorAll('input');
-  const saveForm = appearance.querySelector('.ks-closet-save');
-  const lookName = saveForm.querySelector('input'), savedList = appearance.querySelector('.ks-closet-list');
-  const closetStatus = appearance.querySelector('.ks-closet-status');
-  window.KanshanSkin.attachPoster(find('look').querySelector('img'));
+  const outfits = find('outfits'), previewImage = find('look').querySelector('img');
+  let requestedPoster = previewImage.getAttribute('src');
   const smaller = find('smaller'), larger = find('larger'), mirror = find('mirror');
   const status = bubble.querySelector('[role="status"]');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -101,7 +78,7 @@
     clearTimeout(poseTimer);
     clearTimeout(blinkTimer);
     pop.hidden = true;
-    pet.dataset.pose = pet.hasAttribute('data-resting') ? 'rest' : reading ? 'read' : 'idle';
+    pet.dataset.pose = reading ? 'read' : 'idle';
     source.dataset.pose = 'idle';
     delete pet.dataset.action;
     delete source.dataset.action;
@@ -111,14 +88,14 @@
   }
   function play(pose, duration, action = pose) {
     rest();
-    if ((still() && pose !== 'nuzzle') || document.hidden || pet.hasAttribute('data-resting')) return;
+    if (still() || document.hidden) return;
     clearTimeout(blinkTimer);
     const target = reading ? pet : source;
     target.dataset.pose = pose;
     target.dataset.action = action;
     if (action === 'turn') target.dataset.turnSerial = String(++turnSerial);
     if (pose === 'hop') pop.hidden = false;
-    if (duration != null) poseTimer = setTimeout(rest, duration);
+    poseTimer = setTimeout(rest, duration);
   }
   function renderPreferences() {
     const reduced = still();
@@ -132,13 +109,21 @@
   }
 
   function renderAppearance() {
-    const { size: petSize, mirrored, sizes, skin } = petAppearance;
-    for (const option of closetOptions) {
-      const slot = option.dataset.slot;
-      option.checked = slot === 'accessories' ? skin.accessories.includes(option.value) : skin[slot] === option.value;
+    const { size: petSize, mirrored, sizes, outfit, poster } = petAppearance;
+    for (const option of outfits.elements) option.checked = option.value === outfit;
+    if (requestedPoster !== poster) {
+      requestedPoster = poster;
+      if (previewImage.getAttribute('src') !== poster) {
+        // Keep showing the previous outfit while the selected poster decodes.
+        const next = new Image();
+        next.src = poster;
+        next.decode().then(() => {
+          if (requestedPoster === poster) previewImage.src = poster;
+        }).catch(() => {
+          if (requestedPoster === poster) requestedPoster = previewImage.getAttribute('src');
+        });
+      }
     }
-    find('clear').disabled = skin.hat === 'none' && skin.top === 'none' && !skin.accessories.length;
-    renderLooks();
     pet.toggleAttribute('data-enlarged', petSize > 100);
     pet.toggleAttribute('data-large', petSize > 150);
     smaller.disabled = petSize === sizes[0];
@@ -152,7 +137,7 @@
     delete panel.dataset.pinned;
     find('menu').hidden = open;
     appearance.hidden = !open;
-    find('heading').textContent = open ? '刘看山的衣橱' : '刘看山陪读';
+    find('heading').textContent = open ? '设置刘看山' : '刘看山陪读';
     if (open) {
       // Keep repeated +/- clicks under the pointer as the character changes size.
       const box = panel.getBoundingClientRect();
@@ -184,78 +169,7 @@
     customize.focus();
   }
   find('back').addEventListener('click', backToMenu);
-  outfits.addEventListener('change', ({ target }) => {
-    const { value } = target;
-    if (target.dataset.slot === 'hat') petAppearance.setHat(value);
-    if (target.dataset.slot === 'top') petAppearance.setTop(value);
-    if (target.dataset.slot === 'accessories') petAppearance.toggleAccessory(value);
-    closetStatus.textContent = '';
-  });
-  find('clear').addEventListener('click', () => {
-    petAppearance.clearSkin();
-    closetOptions[0].focus();
-    closetStatus.textContent = '已恢复原样';
-  });
-  // Keep the same buttons while looks change so keyboard focus survives a try-on.
-  function renderLooks() {
-    const { looks, skin } = petAppearance;
-    const remaining = new Map(Array.from(savedList.children, row => [row.dataset.id, row]));
-    let preceding = null;
-    for (const look of looks) {
-      let row = remaining.get(look.id);
-      remaining.delete(look.id);
-      if (!row) {
-        row = document.createElement('div');
-        row.dataset.id = look.id;
-        row.className = 'ks-closet-item';
-        row.innerHTML = '<button type="button" class="ks-look-wear"></button><button type="button" class="ks-look-delete">删除</button>';
-        savedList.insertBefore(row, preceding ? preceding.nextElementSibling : savedList.firstElementChild);
-      }
-      preceding = row;
-      const [wear, remove] = row.children;
-      wear.textContent = look.name;
-      wear.setAttribute('aria-label', '穿上 ' + look.name);
-      const wearing = skin.hat === look.skin.hat && skin.top === look.skin.top &&
-        skin.accessories.length === look.skin.accessories.length && skin.accessories.every(id => look.skin.accessories.includes(id));
-      wear.setAttribute('aria-pressed', String(wearing));
-      remove.setAttribute('aria-label', '删除 ' + look.name);
-    }
-    for (const row of remaining.values()) {
-      if (row.contains(document.activeElement)) lookName.focus();
-      row.remove();
-    }
-  }
-  document.addEventListener('ks:looks', renderLooks);
-  new ResizeObserver(() => {
-    if (!appearance.hidden) showAppearance(true);
-  }).observe(appearance.querySelector('.ks-closet-saved'));
-  saveForm.addEventListener('submit', event => {
-    event.preventDefault();
-    const name = lookName.value.trim();
-    if (petAppearance.saveLook(name)) {
-      lookName.value = '';
-      closetStatus.textContent = '已保存「' + name + '」';
-      Array.from(savedList.children).find(row => row.firstElementChild.textContent === name)?.scrollIntoView({block:'nearest'});
-    } else {
-      if (!name) closetStatus.textContent = '先为搭配取个名字';
-      else if (petAppearance.looks.some(look => look.name === name)) closetStatus.textContent = '已有同名搭配，换个名字吧';
-      else closetStatus.textContent = '未能保存搭配，请检查浏览器的本地存储设置';
-      lookName.focus();
-    }
-  });
-  savedList.addEventListener('click', ({target}) => {
-    const row = target.closest('.ks-closet-item');
-    if (!row) return;
-    const id = row.dataset.id;
-    const name = row.firstElementChild.textContent;
-    if (target.closest('.ks-look-wear')) {
-      petAppearance.wearLook(id);
-      closetStatus.textContent = '已穿上「' + name + '」';
-    } else if (target.closest('.ks-look-delete')) {
-      closetStatus.textContent = petAppearance.deleteLook(id)
-        ? '已删除「' + name + '」' : '未能删除搭配，请检查浏览器的本地存储设置';
-    }
-  });
+  outfits.addEventListener('change', event => petAppearance.setOutfit(event.target.value));
   for (const [control, direction] of [[smaller, -1], [larger, 1]]) {
     control.addEventListener('click', () => {
       const { sizes, size } = petAppearance;
@@ -288,7 +202,7 @@
   }
   function syncClock() {
     stopClock();
-    if (!reading || pet.hasAttribute('data-resting') || !reminders || notified || document.hidden || !panel.hidden || contentsOpen) return;
+    if (!reading || !reminders || notified || document.hidden || !panel.hidden || contentsOpen) return;
     startedAt = performance.now();
     clockTimer = setTimeout(() => {
       stopClock();
@@ -313,12 +227,6 @@
     status.textContent = '要接着这页读吗？';
     play('blow', 850);
   }
-  function syncBreak(active) {
-    pet.toggleAttribute('data-resting', active);
-    find('break').disabled = active;
-    find('preview').disabled = active;
-    find('resume').textContent = active ? '回到书签' : '接着这句读';
-  }
   function setPanel(open, returnFocus = true) {
     panel.hidden = !open;
     showAppearance(false);
@@ -326,7 +234,7 @@
     if (open) {
       hideReminder();
       play('wave', 700);
-      find('resume').disabled = !pet.hasAttribute('data-resting') && reader.querySelector('.ks-follow').disabled;
+      find('resume').disabled = reader.querySelector('.ks-follow').disabled;
       panel.querySelector('button:enabled').focus({preventScroll: true});
     } else {
       if (returnFocus) button.focus({preventScroll: true});
@@ -336,10 +244,6 @@
   }
 
   button.addEventListener('click', () => setPanel(panel.hidden));
-  find('break').addEventListener('click', () => {
-    setPanel(false, false);
-    reader.dispatchEvent(new Event('ks:pause-reading'));
-  });
   remindersButton.addEventListener('click', () => {
     reminders = !reminders;
     save('reminders', reminders);
@@ -358,10 +262,6 @@
   });
   find('resume').addEventListener('click', () => {
     setPanel(false);
-    if (pet.hasAttribute('data-resting')) {
-      reader.querySelector('.ks-pet-continue').click();
-      return;
-    }
     const follow = reader.querySelector('.ks-follow');
     if (follow.getAttribute('aria-pressed') !== 'true') follow.click();
     follow.focus({preventScroll: true});
@@ -370,35 +270,27 @@
     setPanel(false);
     showReminder();
   });
-  function nuzzle() {
-    if (pet.hasAttribute('data-resting')) {
-      reader.dispatchEvent(new Event('ks:rest-nuzzle'));
-      return;
-    }
-    // Animated pats finish when the actor reaches its last frame, including
-    // on the first use when the sway atlas still needs to decode.
-    const staticReply = still() || !window.KanshanOfficialArt || !window.KanshanBook;
-    play('nuzzle', staticReply ? 1150 : null);
-  }
   find('nuzzle').addEventListener('click', () => {
     setPanel(false);
-    nuzzle();
+    if (still()) {
+      pet.dataset.pose = 'nuzzle';
+      poseTimer = setTimeout(rest, 1150);
+    } else play('nuzzle', 1150);
   });
-  reader.querySelector('.ks-rest-nuzzle').addEventListener('click', nuzzle);
   find('dismiss').addEventListener('click', () => {
     hideReminder();
     rest();
   });
   pet.addEventListener('keydown', event => {
     if (panel.hidden || event.altKey || event.metaKey || event.ctrlKey) return;
-    if (event.isComposing) { event.stopPropagation(); return; }
     if (event.key === 'Escape') {
       event.preventDefault();
       if (appearance.hidden) setPanel(false);
       else backToMenu();
-    } else if (event.target.tagName !== 'INPUT' && ['Home', 'End', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+    } else if (event.key === 'Home' || event.key === 'End' ||
+               (['ArrowDown', 'ArrowUp'].includes(event.key) && !outfits.contains(event.target))) {
       event.preventDefault();
-      const options = Array.from((appearance.hidden ? find('menu') : appearance).querySelectorAll('button:enabled, input:not([type="radio"]), input:checked'));
+      const options = Array.from((appearance.hidden ? find('menu') : appearance).querySelectorAll('button:enabled, input:checked'));
       let next = options.indexOf(document.activeElement) + (event.key === 'ArrowUp' ? -1 : 1);
       if (event.key === 'Home') next = 0;
       if (event.key === 'End') next = options.length - 1;
@@ -426,7 +318,6 @@
       case 'open':
         stopClock();
         reading = true;
-        syncBreak(detail.resting);
         contentsOpen = false;
         elapsed = 0;
         notified = false;
@@ -437,16 +328,8 @@
       case 'close':
         stopClock();
         reading = false;
-        syncBreak(false);
         hideReminder();
         setPanel(false, false);
-        break;
-      case 'pause':
-      case 'resume':
-        syncBreak(detail.resting);
-        hideReminder();
-        rest();
-        syncClock();
         break;
       case 'turn': {
         if (!reading) break;
@@ -487,8 +370,7 @@
     let stroke = null, lastRub = -Infinity;
     handle.addEventListener('pointerleave', () => { stroke = null; });
     handle.addEventListener('pointermove', event => {
-      const asleep = handle === button && pet.hasAttribute('data-resting');
-      if (event.buttons || event.pointerType === 'touch' || !panel.hidden || !bubble.hidden) {
+      if (event.buttons || event.pointerType === 'touch' || still() || !panel.hidden || !bubble.hidden) {
         stroke = null;
         return;
       }
@@ -498,7 +380,7 @@
       const physicalX = (event.clientX - face.left) / face.width;
       const x = petAppearance.mirrored ? 1 - physicalX : physicalX;
       const y = (event.clientY - face.top) / face.height;
-      if (x < .32 || x > .76 || y < .17 || y > (asleep ? .60 : .50)) { stroke = null; return; }
+      if (x < .32 || x > .76 || y < .17 || y > .50) { stroke = null; return; }
       if (!stroke || time - stroke.time > 700) stroke = { edge: x, direction: 0, turns: 0 };
       stroke.time = time;
       const delta = x - stroke.edge;
@@ -510,13 +392,13 @@
         if (stroke.turns === 2) {
           lastRub = time;
           stroke = null;
-          nuzzle();
+          play('nuzzle', 1150);
         }
       }
     }, { passive: true });
   }
 
-  const updateGaze = window.KanshanCharacter.attach({ source, pet, onNuzzleEnd: rest });
+  const updateGaze = window.KanshanCharacter.attach({ source, pet });
   window.KanshanPosition.attach({
     source, pet, button, onMove: updateGaze,
     onDragStart(host) {

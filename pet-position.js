@@ -53,8 +53,6 @@
       const panel = host.querySelector('.ks-pet-panel');
       const bubble = host.querySelector('.ks-pet-bubble');
       let saved = readPosition(key), gesture = null, suppressClick = false, landingTimer, tiltTimer;
-      // v0.3.7 saved the previous free position (or footer dock) when sitting down.
-      if (inReader && saved?.perch) persist(saved.docked ? null : { x: saved.x, y: saved.y });
 
       function bounds() {
         const view = viewport();
@@ -95,10 +93,7 @@
       }
       function persist(position) {
         saved = position;
-        try {
-          if (position) localStorage.setItem(key, JSON.stringify(position));
-          else localStorage.removeItem(key);
-        } catch { /* Retain it for this visit. */ }
+        try { localStorage.setItem(key, JSON.stringify(position)); } catch { /* Retain it for this visit. */ }
       }
       function restore() {
         if (!host.getClientRects().length) return;

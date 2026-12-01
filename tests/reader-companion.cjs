@@ -250,10 +250,8 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
     assert.ok(sentence.trim());
     await page.locator('.ks-pet-button').click();
     await page.getByRole('button', { name: '设置刘看山', exact: true }).click();
-    const scarfOption = page.getByRole('checkbox', { name: '围巾', exact: true });
-    const vestOption = page.getByRole('radio', { name: '针织马甲', exact: true });
-    assert.ok(await page.getByRole('radio', { name: '不穿上衣', exact: true }).isChecked());
-    assert.ok(!(await scarfOption.isChecked()));
+    const outfit = name => page.getByRole('radio', { name, exact: true });
+    assert.ok(await outfit('原样').isChecked());
     const face = other.locator('.ks-pet-button .ks-fox[data-book-open][data-clip="idle"][data-frame="0"]');
     await face.waitFor();
     // Compare the chest only, excluding the tracking eyes and the page behind the character.
@@ -269,28 +267,17 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
       const { x, y, width, height } = await face.boundingBox();
-      const png = await other.screenshot({ clip: {
+      return other.screenshot({ clip: {
         x: Math.round(x + width * .45), y: Math.round(y + height * .52),
         width: Math.round(width * .12), height: Math.round(height * .14),
       } });
-      return other.evaluate(async url => {
-        const image = new Image();
-        image.src = url;
-        await image.decode();
-        const canvas = new OffscreenCanvas(image.width, image.height);
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(image, 0, 0);
-        return Array.from(ctx.getImageData(0, 0, image.width, image.height).data);
-      }, 'data:image/png;base64,' + png.toString('base64'));
     }
-    // The same SVG can round an antialiased channel differently after a reload.
-    const sameFur = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 2);
     const plain = await chestPixels();
     let scarf;
-    for (const [option, id] of [[scarfOption, 'scarf'], [vestOption, 'vest']]) {
-      if (id === 'vest') await scarfOption.uncheck();
-      await option.check();
-      assert.ok(await option.isChecked());
+    for (const [label, id] of [['围巾', 'scarf'], ['马甲', 'vest']]) {
+      if (id === 'vest') await outfit('围巾').press('ArrowRight');
+      else await outfit(label).check();
+      assert.ok(await outfit(label).isChecked());
       const preview = page.locator('.ks-pet-look img[src$="wardrobe-' + id + '-poster.webp"]');
       await preview.waitFor();
       await preview.evaluate(img => img.decode());
@@ -303,8 +290,8 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
       await garment.waitFor();
       assert.ok(await garment.evaluate(layer => layer.getScreenCTM().a < 0));
       const pixels = await chestPixels();
-      assert.ok(!sameFur(pixels, plain), id + ' is drawn on the character');
-      if (scarf) assert.ok(!sameFur(pixels, scarf), 'the two outfits are visibly different');
+      assert.ok(!pixels.equals(plain), label + ' is drawn on the character');
+      if (scarf) assert.ok(!pixels.equals(scarf), 'the two outfits are visibly different');
       else scarf = pixels;
     }
     assert.equal(await followedText(), sentence);
@@ -315,14 +302,14 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
     await restored.waitFor();
     await other.locator('#open-reader').click();
     await face.locator('.ks-fox-garment[href$="wardrobe-vest-idle.webp"]').waitFor();
-    await page.getByRole('button', { name: '恢复原样', exact: true }).click();
-    await face.locator('.ks-fox-garment[href]').waitFor({state: 'detached'});
+    await outfit('原样').check();
+    await face.locator('.ks-fox-garment[display="none"]:not([href])').waitFor({state: 'attached'});
     const deadline = Date.now() + 2500;
     let restoredPixels;
     do {
       restoredPixels = await chestPixels();
-    } while (!sameFur(restoredPixels, plain) && Date.now() < deadline);
-    assert.ok(sameFur(restoredPixels, plain), 'removing the outfit restores the original fur');
+    } while (!restoredPixels.equals(plain) && Date.now() < deadline);
+    assert.ok(restoredPixels.equals(plain), 'removing the outfit restores the original fur');
   } finally { await context.close(); }
 });
 
@@ -464,35 +451,6 @@ async function expectInsideViewport(page, locator) {
     box.x + box.width <= width + 1 && box.y + box.height <= height + 1,
     `cropped control in ${width}×${height}: ${JSON.stringify(box)}`);
 }
-
-test('older book-edge positions restore the previous dock or free position; a new drop stays where released', async () => {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 860 }, reducedMotion: 'reduce' });
-  try {
-    const key = 'kanshan.pet.position.reader', free = { x: 0.24, y: 0.3 };
-    const pet = page.locator('.ks-pet-button');
-    await page.goto(entry.href);
-    for (const docked of [true, false]) {
-      await page.evaluate(([key, value]) => localStorage.setItem(key, JSON.stringify(value)),
-        [key, { ...free, docked, perch: docked ? 'left' : 'right' }]);
-      await openBook(page);
-      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), key), docked ? null : free);
-      assert.equal(await page.locator('.ks-pet').getAttribute('data-positioned'), docked ? null : 'true');
-      if (!docked) {
-        const { width, height } = await pet.boundingBox();
-        expectNear(await center(pet), {
-          x: 6 + width / 2 + (1440 - 12 - width) * free.x,
-          y: 6 + height / 2 + (860 - 12 - height) * free.y,
-        });
-      }
-    }
-    const cover = await page.locator('.ks-volume').boundingBox();
-    const drop = { x: cover.x + cover.width, y: cover.y + cover.height / 2 };
-    await dragPet(page, pet, drop.x, drop.y);
-    expectNear(await center(pet), drop);
-    await openBook(page);
-    expectNear(await center(pet), drop);
-  } finally { await page.close(); }
-});
 
 test('both pets move across the viewport, retain separate positions and accept keyboard moves', async () => {
   const context = await browser.newContext({ viewport: { width: 1030, height: 740 } });

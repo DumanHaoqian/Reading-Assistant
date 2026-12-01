@@ -10,12 +10,6 @@
     <header class="ks-tools">
       <span class="ks-imprint"><img class="ks-brand" src="assets/zhihu-logo.png" alt="知乎"><span class="ks-product">看山陪读</span></span>
       <span class="ks-title" id="ks-article-title"></span>
-      <div class="ks-rest-actions" role="group" aria-label="阅读休息" hidden>
-        <span role="status">已夹好书签</span>
-        <button type="button" class="ks-pet-continue">接着读</button>
-        <button type="button" class="ks-rest-nuzzle">摸摸头</button>
-        <button type="button" class="ks-pet-play-ball">接个球</button>
-      </div>
       <button type="button" class="ks-exit" aria-keyshortcuts="Escape" title="返回原文（Esc）">${icon('m10 6-6 6 6 6M4 12h16')}返回原文</button>
     </header>
     <div class="ks-stage">
@@ -80,7 +74,6 @@
   let companionActive = false;
   let visibleSpread = { signature: '', text: '' };
   let lastExit = null, sourceMoved = false, sourceY = window.scrollY;
-  let breakPin = null, resumedPin = null, highlightTimer;
   const segmenter = typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter('zh', {granularity:'sentence'}) : null;
   const followHighlight = 'ks-follow-sentence';
@@ -89,7 +82,7 @@
   function notifyCompanion(type, extra = {}) {
     if (companionActive) {
       document.dispatchEvent(new CustomEvent('ks:reader', {
-        detail: { type, ...visibleSpread, following, resting: !!breakPin, ...extra },
+        detail: { type, ...visibleSpread, following, ...extra },
       }));
     }
   }
@@ -220,20 +213,12 @@
     return (next<0 ? sentences.length : next)+(direction<0 ? -1 : 0);
   }
   function renderFollow(showSource=false) {
-    const resuming = !showSource && resumedPin && resumedPin.block === anchor.block && resumedPin.offset === anchor.offset;
-    for (const piece of spread.querySelectorAll('.ks-bookmark-flash')) piece.classList.remove('ks-bookmark-flash');
-    const highlightAPI = window.CSS?.highlights && window.Highlight;
-    if (resuming && (!highlightAPI || currentSentence < 0)) {
-      const piece = spread.querySelector('[data-ks-block="'+anchor.block+'"]');
-      piece?.classList.add('ks-bookmark-flash');
-    }
-    if (!highlightAPI) return;
+    if (!window.CSS?.highlights) return;
     CSS.highlights.delete(followHighlight);
-    CSS.highlights.delete('ks-bookmark-return');
     const sentence=sentences[currentSentence];
     get('.ks-sentence-prev').disabled=!sentences[adjacentSentence(-1)];
     get('.ks-sentence-next').disabled=!sentences[adjacentSentence(1)];
-    if ((!following && !resuming) || !sentence) return;
+    if (!following || !sentence) return;
     let ranges=[];
     if (showSource) {
       ranges=[textRange(blocks[sentence.block].nodes,sentence.start,sentence.end)];
@@ -255,10 +240,7 @@
         }
       }
     }
-    if (ranges.length) {
-      if (following) CSS.highlights.set(followHighlight,new Highlight(...ranges));
-      if (resuming) CSS.highlights.set('ks-bookmark-return',new Highlight(...ranges));
-    }
+    if (ranges.length) CSS.highlights.set(followHighlight,new Highlight(...ranges));
   }
   function pinKey() {
     return 'kanshan.reader.sentence:'+location.pathname+':'+(new URLSearchParams(location.search).get('sample')||'d-opsd');
@@ -271,59 +253,6 @@
     // A new page can also begin with a figure, table or space between sentences.
     return JSON.stringify([block.node.localName, block.text.slice(0, 96), block.node.querySelector('img')?.getAttribute('src')]);
   }
-  function validPin(pin) {
-    return pin && Number.isInteger(pin.block) && Number.isInteger(pin.offset) &&
-      typeof pin.quote === 'string' && pinQuote(pin) === pin.quote;
-  }
-  // A deliberate break is a separate bookmark. Flipping a page or resizing the
-  // text during a break may move the normal reading cursor but leaves this pin intact.
-  function loadBreak() {
-    try { breakPin = JSON.parse(localStorage.getItem(pinKey()+':break')); }
-    catch { /* An open article can also keep its bookmark in memory. */ }
-    if (!validPin(breakPin)) breakPin = null;
-  }
-  function renderBreak() {
-    reader.toggleAttribute('data-resting', !!breakPin);
-    get('.ks-rest-actions').hidden = !breakPin;
-  }
-  reader.addEventListener('ks:pause-reading', () => {
-    if (!reader.open || breakPin) return;
-    const block = blocks[anchor.block];
-    if (sentenceAt(anchor) < 0 && block.text.trim() && !['FIGURE','TABLE','PRE'].includes(block.node.tagName)) {
-      chooseVisibleSentence();
-    }
-    breakPin = {...anchor, quote: pinQuote(anchor)};
-    try { localStorage.setItem(pinKey()+':break', JSON.stringify(breakPin)); }
-    catch { /* Keep this break available until the current article is closed. */ }
-    resumedPin = null;
-    clearTimeout(highlightTimer);
-    renderFollow();
-    renderBreak();
-    notifyCompanion('pause');
-    get('.ks-pet-continue').focus({preventScroll:true});
-  });
-  get('.ks-pet-continue').addEventListener('click', () => {
-    if (!breakPin) return;
-    anchor = {block: breakPin.block, offset: breakPin.offset};
-    currentSentence = sentenceAt(anchor);
-    try {
-      const key = pinKey()+':break';
-      // Another tab may since have bookmarked a different passage.
-      if (localStorage.getItem(key) === JSON.stringify(breakPin)) localStorage.removeItem(key);
-    } catch { /* No stored bookmark to clear. */ }
-    breakPin = null;
-    resumedPin = {...anchor};
-    renderBreak();
-    paint();
-    rememberPin();
-    notifyCompanion('resume');
-    clearTimeout(highlightTimer);
-    highlightTimer = setTimeout(() => { resumedPin=null; renderFollow(); }, 2000);
-    get('.ks-pet-button')?.focus({preventScroll:true});
-  });
-  get('.ks-pet-play-ball').addEventListener('click', () => {
-    if (reader.open && breakPin) document.dispatchEvent(new Event('ks:play-ball'));
-  });
   function rememberPin() {
     try {
       localStorage.setItem(pinKey(),JSON.stringify({...anchor,quote:pinQuote(anchor),sourceY:scrollY}));
@@ -335,7 +264,8 @@
     if (sourceMoved || location.hash) return null;
     let pin;
     try {pin=JSON.parse(localStorage.getItem(key))} catch {return null}
-    if (!validPin(pin)) return null;
+    if (!pin || !Number.isInteger(pin.block) || !Number.isInteger(pin.offset)) return null;
+    if (typeof pin.quote!=='string' || pinQuote(pin)!==pin.quote) return null;
     const unchanged=Math.abs(scrollY-pin.sourceY)<=16;
     return unchanged || scrollY<1 ? {block:pin.block,offset:pin.offset} : null;
   }
@@ -595,9 +525,7 @@
     if (!blocks.length) return;
     buildContents();
     sentences=indexSentences();
-    loadBreak();
-    renderBreak();
-    anchor=breakPin ? {block:breakPin.block,offset:breakPin.offset} : resumePin() || currentSourceAnchor();
+    anchor=resumePin() || currentSourceAnchor();
     currentSentence=sentenceAt(anchor);
     get('.ks-follow').disabled=!sentences.length || !window.CSS?.highlights || !window.Highlight;
     const mark = get('.ks-mark');
@@ -644,8 +572,6 @@
     }
   });
   reader.addEventListener('close',()=>{
-    clearTimeout(highlightTimer);
-    resumedPin=null;
     notifyCompanion('close');
     companionActive = false;
     cancelAnimationFrame(frame);frame=0;document.documentElement.style.overflow=previousOverflow;

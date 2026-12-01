@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
-  <defs><linearGradient id="cotton" x2=".92" y2=".5"><stop stop-color="#9cbfbd"/><stop offset=".38" stop-color="#cee4df"/><stop offset=".73" stop-color="#dfede8"/><stop offset="1" stop-color="#a1c3bf"/></linearGradient></defs>
-  <path d="M72 88q-6-7-10-15m9 23q-7-10-9-21m66 12 8-13m-8 21 7-18" fill="none" stroke="#91b0b1" stroke-width="1.7" stroke-linecap="round"/>
-  <path d="M71 84q15 2 29-9 14 10 30 8l-2 13q-14 12-27 13-16-2-29-12Z" fill="url(#cotton)" stroke="#92b2b0" stroke-width="1"/>
-  <path d="M76 89q11 5 21 5m9-1q9-1 18-6M79 96q9 5 18 5m8-1q8-1 17-5" fill="none" stroke="#9fbfbc" stroke-width="1.25"/>
-  <path d="M102 81q2 15-1 25" fill="none" stroke="#e8f2eb" stroke-width="1"/>
-</svg>
