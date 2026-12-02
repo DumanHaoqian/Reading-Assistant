@@ -48,22 +48,24 @@
   border-left: 2px solid #7895b6;
   color: #344c67;
 }
-.ks-ruler-options, .ks-ruler-intensity {
+.ks-ruler-options, .ks-ruler-intensity, .ks-ruler-word-brightness {
   display: grid;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   gap: 4px;
   margin: 8px 0;
 }
-.ks-ruler-intensity { align-items: center; }
-.ks-ruler-intensity > span { color: #52657b; font-size: 13px; }
+.ks-ruler-intensity, .ks-ruler-word-brightness { align-items: center; }
+.ks-ruler-intensity > span, .ks-ruler-word-brightness > span { color: #52657b; font-size: 13px; }
+.ks-ruler-word-brightness { grid-template-columns: max-content repeat(3, minmax(0, 1fr)); }
+.ks-ruler-panel .ks-word-note { margin-top: -4px; }
 .ks-reader .ks-ruler-panel button { min-height: 44px; white-space: normal; }
-.ks-ruler-panel :is(.ks-ruler-options, .ks-ruler-intensity) button {
+.ks-ruler-panel :is(.ks-ruler-options, .ks-ruler-intensity, .ks-ruler-word-brightness) button {
   border: 1px solid #c7d5e4;
   background: #fff;
   font-size: 13px;
 }
-.ks-ruler-panel :is(.ks-ruler-options, .ks-ruler-intensity) button[aria-pressed="true"] {
+.ks-ruler-panel :is(.ks-ruler-options, .ks-ruler-intensity, .ks-ruler-word-brightness) button[aria-pressed="true"] {
   border-color: #647f9d;
   background: #e8f0f9;
   color: #234c7b;

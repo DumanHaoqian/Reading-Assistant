@@ -3,8 +3,29 @@
 
   const colors = ['rose', 'lemon', 'apricot', 'mint'];
   const sentenceHighlight = 'ks-ruler-sentence';
+  const contextHighlight = 'ks-word-context';
+  const keyHighlight = 'ks-word-key';
   const prose = 'p,li,blockquote';
   const excluded = 'figure,table,pre,code,math,svg,.equation,.formula,.katex,mjx-container';
+
+  // The offline index uses UTF-16 offsets into the original block. Reject stale
+  // annotations if an article was edited or a locally supplied block replaced it.
+  function checkedWeights(text, row) {
+    if (!row || row[0] !== text.length) return [];
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return (hash >>> 0).toString(16).padStart(8, '0') === row[1] ? row[2] : [];
+  }
+
+  function clearHighlights() {
+    for (const name of [sentenceHighlight, contextHighlight, keyHighlight]) window.CSS?.highlights?.delete(name);
+  }
+
+  function clearWordStyle(body) {
+    delete body.dataset.ksWordBrightness;
+    delete body.dataset.ksWordFilm;
+    body.style.removeProperty('--ks-film-percent');
+  }
 
   // Index the original paragraphs once. A split paragraph keeps its colour even if
   // it starts in the middle of a list, an inline link or the facing page.
@@ -54,15 +75,41 @@
   function create({ leaves, textNodes, textRange }) {
     const layers = leaves.map(makeLayer);
     let state = null, source = null, paragraphs = [], frame = 0;
+    const weightsByBlock = new Map();
+
+    function paintWords(nodes, base, pieceEnd, sentence, block) {
+      if (!weightsByBlock.has(block))
+        weightsByBlock.set(block, checkedWeights(source[block].text, state.wordWeights?.[block]));
+      const context = [], key = [];
+      for (const [start, end, level] of weightsByBlock.get(block)) {
+        if (start < sentence.start || end > sentence.end || start >= pieceEnd || end <= base) continue;
+        const range = textRange(nodes, Math.max(start, base) - base, Math.min(end, pieceEnd) - base);
+        (level === 2 ? key : context).push(range);
+      }
+      for (const [name, ranges] of [[contextHighlight, context], [keyHighlight, key]]) {
+        if (!ranges.length) continue;
+        const highlight = new Highlight(...ranges);
+        // Word backgrounds must remain visible when follow mode repaints the whole sentence.
+        highlight.priority = 1;
+        CSS.highlights.set(name, highlight);
+      }
+    }
 
     function drawLeaf(view, activeId) {
       const { body, layer, bands, marker, handle } = view;
       const box = body.getBoundingClientRect();
-      const { mode, intensity, sentence } = state;
+      const { mode, intensity, sentence, wordBrightness } = state;
       layer.hidden = !box.height;
       if (layer.hidden) return false;
 
       const strips = [];
+      const wordsEnabled = (mode === 'multi' || mode === 'single') &&
+        (wordBrightness === 'soft' || wordBrightness === 'strong') && activeId != null;
+      if (wordsEnabled) {
+        body.dataset.ksWordFilm = mode === 'single' ? 'sky' : colors[activeId % colors.length];
+        body.dataset.ksWordBrightness = wordBrightness;
+        body.style.setProperty('--ks-film-percent', intensity * 100 + '%');
+      } else clearWordStyle(body);
       let firstLine = null, lastLineBottom = 0;
       const lineHeight = parseFloat(getComputedStyle(body).lineHeight);
       const pad = Math.min(4, lineHeight * 0.12);
@@ -80,6 +127,7 @@
             const range = textRange(nodes, from, to);
             if (window.CSS?.highlights && window.Highlight) {
               CSS.highlights.set(sentenceHighlight, new Highlight(range));
+              if (wordsEnabled) paintWords(nodes, base, base + piece.textContent.length, sentence, block);
             }
             for (const rect of range.getClientRects()) {
               if (!rect.width || !rect.height || rect.bottom <= box.top || rect.top >= box.bottom) continue;
@@ -141,7 +189,7 @@
     }
     function draw() {
       if (!state) return;
-      window.CSS?.highlights?.delete(sentenceHighlight);
+      clearHighlights();
       const { anchor, sentence } = state;
       const focusedHandle = layers.some(view => view.handle === document.activeElement);
       const active = layers.find(view => containsPosition(view, anchor?.block, anchor?.offset))
@@ -151,6 +199,7 @@
       for (const view of layers) {
         if (view === active) drawLeaf(view, activeId);
         else {
+          clearWordStyle(view.body);
           view.layer.hidden = true;
           view.bands.replaceChildren();
         }
@@ -168,18 +217,20 @@
     }
     function clear() {
       state = null;
-      window.CSS?.highlights?.delete(sentenceHighlight);
+      clearHighlights();
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      for (const { layer, bands } of layers) {
+      for (const { body, layer, bands } of layers) {
+        clearWordStyle(body);
         layer.hidden = true;
         bands.replaceChildren();
       }
     }
-    function render({ mode, intensity = .55, blocks, sentence, anchor }) {
+    function render({ mode, intensity = .55, blocks, sentence, anchor, wordBrightness = 'off', wordWeights }) {
       if (mode === 'off' || !blocks?.length) { clear(); return; }
+      if (source !== blocks || state?.wordWeights !== wordWeights) weightsByBlock.clear();
       if (source !== blocks) { source = blocks; paragraphs = indexParagraphs(blocks); }
-      state = { mode, sentence, anchor, intensity: Math.max(0, Math.min(1, intensity)) };
+      state = { mode, sentence, anchor, wordBrightness, wordWeights, intensity: Math.max(0, Math.min(1, intensity)) };
       draw();
     }
     return { render, clear };

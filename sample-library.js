@@ -319,7 +319,9 @@
     }
   }
 
-  const prose = document.getElementById('article-body').querySelectorAll(':scope > p, :scope > ul > li, :scope > ol > li');
+  const articleBody = document.getElementById('article-body');
+  articleBody.dataset.sampleId = current.id;
+  const prose = articleBody.querySelectorAll(':scope > p, :scope > ul > li, :scope > ol > li');
   const highlights = window.READING_HIGHLIGHTS?.[current.id];
   prose.forEach((block, index) => {
     const excerpt = highlights?.[block.textContent];

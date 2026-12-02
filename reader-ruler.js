@@ -4,6 +4,7 @@
   const preferenceKey = 'kanshan.reader.ruler.settings';
   const modes = { off: '关闭', multi: '四色', single: '单色', marker: '仅定位' };
   const strengths = { light: '淡色', standard: '标准' };
+  const brightnessLevels = { off: '关', soft: '柔和', strong: '明显' };
   function readSetting(key) {
     try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
   }
@@ -28,6 +29,10 @@
         <div class="ks-ruler-intensity" role="group" aria-label="色带浓度"><span>色带浓度</span>
           ${Object.entries(strengths).map(([value, label]) => `<button type="button" data-ruler-strength="${value}">${label}</button>`).join('')}
         </div>
+        <div class="ks-ruler-word-brightness" role="group" aria-label="字底提亮" aria-describedby="ks-ruler-word-note"><span>字底提亮</span>
+          ${Object.entries(brightnessLevels).map(([value, label]) => `<button type="button" data-word-brightness="${value}">${label}</button>`).join('')}
+        </div>
+        <p class="ks-word-note" id="ks-ruler-word-note"></p>
         <p class="ks-ruler-hint">点一句或拖动页边标记，记住读到的位置。↑ ↓ 逐句移动。</p>
         <p class="ks-ruler-quote" id="ks-bookmark-quote" hidden></p>
         <button type="button" class="ks-ruler-resume" aria-describedby="ks-bookmark-quote">接着读</button>
@@ -36,6 +41,8 @@
     const panel = tools.querySelector('.ks-ruler-panel');
     const resume = tools.querySelector('.ks-ruler-resume');
     const quote = tools.querySelector('.ks-ruler-quote');
+    const wordNote = tools.querySelector('.ks-word-note');
+    const supportsWordHighlights = Boolean(window.CSS?.highlights && window.Highlight);
     const spread = reader.querySelector('.ks-spread');
     const narrow = matchMedia('(max-width:470px)');
     function arrange() {
@@ -47,6 +54,8 @@
     const prefs = readSetting(preferenceKey);
     let mode = Object.hasOwn(modes, prefs?.mode) ? prefs.mode : 'off';
     let strength = Object.hasOwn(strengths, prefs?.strength) ? prefs.strength : 'light';
+    let wordBrightness = Object.hasOwn(brightnessLevels, prefs?.wordBrightness) ? prefs.wordBrightness : 'soft';
+    let wordWeights;
     let preferredMode = ['multi', 'single', 'marker'].includes(prefs?.preferredMode) ? prefs.preferredMode : 'multi';
     let blocks = [], sentences = [], key = '', bookmark = null, dragPointer = null;
     const sessionMarks = new Map();
@@ -65,6 +74,14 @@
         button.setAttribute('aria-pressed', String(button.dataset.rulerStrength === strength));
         button.disabled = mode === 'off' || mode === 'marker';
       }
+      const canBrighten = supportsWordHighlights && wordWeights && (mode === 'multi' || mode === 'single');
+      for (const button of panel.querySelectorAll('[data-word-brightness]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.wordBrightness === wordBrightness));
+        button.disabled = !canBrighten;
+      }
+      if (!supportsWordHighlights) wordNote.textContent = '当前浏览器不支持字底提亮。';
+      else if (!wordWeights) wordNote.textContent = '本文没有可提亮的词组。';
+      else wordNote.textContent = canBrighten ? '仅提亮当前句的关键词组。' : '选四色或单色后，可提亮当前句的词组。';
       resume.disabled = !bookmark;
       const savedSentence = sentences[bookmark?.index];
       quote.hidden = !savedSentence;
@@ -72,7 +89,7 @@
       resume.title = quote.textContent || '点一句正文即可保存书签';
     }
     function savePrefs() {
-      writeSetting(preferenceKey, { mode, strength, preferredMode });
+      writeSetting(preferenceKey, { mode, strength, preferredMode, wordBrightness });
     }
     // Ordinary page turns move the ruler without overwriting a deliberately saved sentence.
     function visiblePoint() {
@@ -91,13 +108,14 @@
     }
     function render() {
       const point = mode === 'off' ? null : visiblePoint();
-      view.render({ mode, intensity: strength === 'light' ? .42 : .8, blocks,
+      view.render({ mode, intensity: strength === 'light' ? .42 : .8, blocks, wordBrightness, wordWeights,
         sentence: point ? sentences[point.index] : null, anchor: point });
     }
-    function open(articleKey, articleBlocks, articleSentences) {
+    function open(articleKey, articleBlocks, articleSentences, articleWordWeights) {
       key = 'kanshan.reader.ruler.bookmark:' + articleKey;
       blocks = articleBlocks;
       sentences = articleSentences;
+      wordWeights = articleWordWeights && Object.keys(articleWordWeights).length ? articleWordWeights : null;
       bookmark = null;
       const saved = readSetting(key) ?? sessionMarks.get(key);
       if (Number.isInteger(saved?.block) && Number.isInteger(saved?.offset)) {
@@ -142,6 +160,8 @@
         if (mode !== 'off') preferredMode = mode;
       } else if (button.dataset.rulerStrength) {
         strength = button.dataset.rulerStrength;
+      } else if (button.dataset.wordBrightness) {
+        wordBrightness = button.dataset.wordBrightness;
       } else if (button === resume && bookmark) {
         if (mode === 'off') mode = preferredMode;
         navigate({ block: bookmark.block, offset: bookmark.offset });

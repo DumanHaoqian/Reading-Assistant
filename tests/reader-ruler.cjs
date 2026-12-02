@@ -169,3 +169,87 @@ test('the ruler keeps adjacent short sentences distinct, while links, selections
     assert.equal(await highlightText(), '');
   } finally { await page.close(); }
 });
+
+test('word brightness keeps semantic groups intact across inline elements, then clears on sentence and mode changes', async () => {
+  const page = await browser.newPage({viewport: {width: 1100, height: 780}, reducedMotion: 'reduce'});
+  try {
+    const url = new URL(entry);
+    url.searchParams.set('sample', 'd-opsd');
+    await page.goto(url.href);
+    await page.locator('#article-body').evaluate(body => {
+      body.innerHTML = '<p>📚在连续播放时，续航未<em>达到</em>标称的 8 小时。第二次测试结束了。</p>';
+      const text = body.textContent;
+      let hash = 2166136261;
+      for (let i = 0; i < text.length; ++i) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+      const runs = [['连续播放', 1], ['未达到', 2], ['8 小时', 2]].map(([word, level]) => {
+        const start = text.indexOf(word);
+        return [start, start + word.length, level];
+      });
+      window.READING_WORD_WEIGHTS = {'d-opsd': {0: [text.length, (hash >>> 0).toString(16).padStart(8, '0'), runs]}};
+    });
+    await page.locator('#open-reader').click();
+    const counter = await page.locator('.ks-counter').innerText();
+    const words = (name = 'ks-word-key') => page.evaluate(key =>
+      [...(CSS.highlights.get(key) || [])].map(range => range.toString()), name);
+    await mode(page, '四色');
+    assert.equal((await words()).join(''), '未达到8 小时');
+    assert.deepEqual(await words('ks-word-context'), ['连续播放']);
+    await settings(page);
+    const controls = page.getByRole('group', {name: '字底提亮'});
+    await controls.getByRole('button', {name: '明显'}).click();
+    assert.equal(await controls.getByRole('button', {name: '明显'}).getAttribute('aria-pressed'), 'true');
+    await controls.getByRole('button', {name: '关', exact: true}).click();
+    assert.deepEqual(await words(), []);
+    await controls.getByRole('button', {name: '明显'}).click();
+    await page.locator('.ks-ruler-toggle').click();
+    await handle(page).press('ArrowDown');
+    assert.deepEqual(await words(), []);
+    await handle(page).press('ArrowUp');
+    assert.equal((await words()).join(''), '未达到8 小时');
+    assert.equal(await page.locator('.ks-counter').innerText(), counter);
+    await mode(page, '仅定位');
+    assert.deepEqual(await words(), []);
+    await mode(page, '单色');
+    assert.equal((await words()).join(''), '未达到8 小时');
+    await page.locator('.ks-exit').click();
+    assert.deepEqual(await words(), []);
+    await openArticle(page, article);
+    await settings(page);
+    assert.equal(await controls.getByRole('button', {name: '明显'}).getAttribute('aria-pressed'), 'true');
+  } finally { await page.close(); }
+});
+
+test('the offline article paints a percentage at its source offset after reflow and preserves the chosen strength', async () => {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+  try {
+    await openArticle(page);
+    await mode(page, '四色');
+    const paragraph = page.locator('.ks-leaf:visible p').filter({hasText: '60+%'});
+    const point = await wordPosition(paragraph.first(), '60+%');
+    await page.mouse.click(point.x, point.y);
+    async function checkWord() {
+      const info = await page.evaluate(() => {
+        const range = [...(CSS.highlights.get('ks-word-key') || [])].find(r => r.toString() === '60+%');
+        const el = range?.startContainer.parentElement;
+        const body = el?.closest('.ks-body');
+        return range && [body.dataset.ksWordFilm, body.dataset.ksWordBrightness,
+          range.getBoundingClientRect().width > 0, getComputedStyle(el, '::highlight(ks-word-key)').backgroundColor];
+      });
+      assert.ok(info?.[2], 'the percentage is visible on the active page');
+      return info;
+    }
+    const [film, initial, , softColor] = await checkWord();
+    assert.equal(film, 'lemon');
+    assert.equal(initial, 'soft');
+    await settings(page);
+    await page.getByRole('group', {name: '字底提亮'}).getByRole('button', {name: '明显'}).click();
+    assert.notEqual((await checkWord())[3], softColor);
+    await page.locator('.ks-ruler-toggle').click();
+    await page.locator('.ks-larger').click();
+    await page.setViewportSize({width: 390, height: 780});
+    await page.reload();
+    await settings(page);
+    await resumeButton(page).click();
+    assert.equal((await checkWord())[1], 'strong');
+  } finally { await page.close(); }
+});

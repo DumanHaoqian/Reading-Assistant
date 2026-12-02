@@ -549,7 +549,7 @@
     if (!blocks.length) return;
     buildContents();
     sentences=indexSentences();
-    ruler.open(pinKey(), blocks, sentences);
+    ruler.open(pinKey(), blocks, sentences, window.READING_WORD_WEIGHTS?.[source.dataset.sampleId]);
     anchor=resumePin() || currentSourceAnchor();
     currentSentence=sentenceAt(anchor);
     get('.ks-follow').disabled=!sentences.length || !window.CSS?.highlights || !window.Highlight;
