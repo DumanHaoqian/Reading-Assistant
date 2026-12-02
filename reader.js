@@ -78,6 +78,9 @@
     ? new Intl.Segmenter('zh', {granularity:'sentence'}) : null;
   const followHighlight = 'ks-follow-sentence';
   const loadedMedia = new Set();
+  const ruler = window.KanshanReaderRuler.create({
+    reader, leaves, step, textNodes, textRange, caretAt, offsetWithin, sentenceAt, navigate: navigateToRuler,
+  });
 
   function notifyCompanion(type, extra = {}) {
     if (companionActive) {
@@ -273,9 +276,29 @@
     const index=adjacentSentence(direction),next=sentences[index];if (!following || !next) return;
     currentSentence=index;
     anchor={block:next.block,offset:next.start};
+    ruler.pin(anchor);
     const page=pageContaining(anchor);
     if (page<first || page>=first+step()) paint(direction);
     else renderFollow();
+    rememberPin();
+  }
+  function navigateToRuler(point) {
+    anchor = { ...point };
+    if (following) currentSentence = sentenceAt(point);
+    const page = pageContaining(point);
+    if (page < first || page >= first + step()) paint(Math.sign(page - first));
+    else renderFollow();
+    // An indivisible rich block can scroll within its page. Bring the saved line into view.
+    const body = leaves[page - first]?.querySelector('.ks-body');
+    if (body && body.scrollHeight > body.clientHeight) {
+      const piece = body.querySelector('[data-ks-block="' + point.block + '"]');
+      if (piece) {
+        const local = point.offset - Number(piece.dataset.ksOffset);
+        const line = textRange(textNodes(piece), local, local + 1).getBoundingClientRect();
+        const box = body.getBoundingClientRect();
+        if (line.top < box.top || line.bottom > box.bottom) body.scrollTop += line.top - box.top - box.height * .25;
+      }
+    }
     rememberPin();
   }
   function makeFragment(piece, display) {
@@ -394,6 +417,7 @@
     get('.ks-prev').disabled = first === 0;
     get('.ks-next').disabled = end >= pages.length;
     renderFollow();
+    ruler.render();
     spread.classList.remove('ks-forward','ks-back');
     if (direction) {void spread.offsetWidth; spread.classList.add(direction>0?'ks-forward':'ks-back')}
     notifyCompanion(direction ? 'turn' : 'page', { direction });
@@ -525,6 +549,7 @@
     if (!blocks.length) return;
     buildContents();
     sentences=indexSentences();
+    ruler.open(pinKey(), blocks, sentences);
     anchor=resumePin() || currentSourceAnchor();
     currentSentence=sentenceAt(anchor);
     get('.ks-follow').disabled=!sentences.length || !window.CSS?.highlights || !window.Highlight;
@@ -572,6 +597,7 @@
     }
   });
   reader.addEventListener('close',()=>{
+    ruler.close();
     notifyCompanion('close');
     companionActive = false;
     cancelAnimationFrame(frame);frame=0;document.documentElement.style.overflow=previousOverflow;
@@ -629,6 +655,10 @@
     if (following && (event.key==='ArrowUp' || event.key==='ArrowDown')) {
       event.preventDefault();moveSentence(event.key==='ArrowUp'?-1:1);return;
     }
+    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      ruler.move(event.key === 'ArrowUp' ? -1 : 1)) {
+      event.preventDefault();return;
+    }
     if (['ArrowLeft','ArrowRight'].includes(event.key)) {event.preventDefault();turn(event.key==='ArrowRight'?1:-1)}
   });
   // Clicking a line on the right-hand page makes that exact line the return position.
@@ -647,10 +677,12 @@
       currentSentence=index;
     }
     anchor=point;
+    if (!event.target.closest(protectedContent + ',.formula,.equation') && ruler.pin(point)) rememberPin();
     if (following) {renderFollow();rememberPin()}
   });
   let gesture;
   spread.addEventListener('touchstart',e=>{
+    if (e.target.closest('.ks-ruler-handle')) {gesture=null;return}
     const scroller=e.target.closest('pre,table,.equation,.formula,.katex-display');
     gesture=e.touches.length===1 && !(scroller && scroller.scrollWidth>scroller.clientWidth+1)
       ? [e.touches[0].clientX,e.touches[0].clientY] : null;

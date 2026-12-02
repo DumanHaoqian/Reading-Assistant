@@ -24,6 +24,7 @@
       <h2 class="ks-pet-heading" id="ks-pet-heading">刘看山陪读</h2>
       <div class="ks-pet-menu">
       <button type="button" class="ks-pet-resume">接着这句读</button>
+      <button type="button" class="ks-pet-checkin" aria-controls="ks-pet-recall">读后自查<span aria-hidden="true">›</span></button>
       <button type="button" class="ks-pet-nuzzle">摸摸头</button>
       <button type="button" class="ks-pet-reminders" aria-pressed="false" title="超过本页预计阅读时间两分钟时提醒一次">
         <span class="ks-pet-option-label">专注提醒</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
@@ -31,6 +32,11 @@
         <span class="ks-pet-option-label">安静模式</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
       <button type="button" class="ks-pet-preview">预览提醒</button>
       <button type="button" class="ks-pet-customize" aria-controls="ks-pet-appearance">设置刘看山<span aria-hidden="true">›</span></button>
+      </div>
+      <div class="ks-pet-recall" id="ks-pet-recall" hidden>
+        <p class="ks-pet-question" tabindex="-1"></p>
+        <p class="ks-pet-checkin-hint">可以在心里回答，也可以直接跳过。</p>
+        <button type="button" class="ks-pet-checkin-done">继续阅读</button>
       </div>
       <div class="ks-pet-appearance" id="ks-pet-appearance" hidden>
         <div class="ks-pet-look" aria-hidden="true"><span><img src="assets/kanshan/official-idle-poster.webp" alt=""></span></div>
@@ -60,6 +66,7 @@
   const button = find('button'), panel = find('panel'), bubble = find('bubble'), pop = find('pop');
   const remindersButton = find('reminders'), quietButton = find('quiet');
   const appearance = find('appearance'), customize = find('customize');
+  const menu = find('menu'), recall = find('recall'), checkin = find('checkin'), question = find('question');
   const outfits = find('outfits'), previewImage = find('look').querySelector('img');
   let requestedPoster = previewImage.getAttribute('src');
   const smaller = find('smaller'), larger = find('larger'), mirror = find('mirror');
@@ -133,12 +140,14 @@
     mirror.querySelector('.ks-pet-option-value').textContent = mirrored ? '朝左 ←' : '朝右 →';
     updateGaze();
   }
-  function showAppearance(open) {
+  function showPanelView(view) {
     delete panel.dataset.pinned;
-    find('menu').hidden = open;
-    appearance.hidden = !open;
-    find('heading').textContent = open ? '设置刘看山' : '刘看山陪读';
-    if (open) {
+    menu.hidden = view !== menu;
+    appearance.hidden = view !== appearance;
+    recall.hidden = view !== recall;
+    panel.scrollTop = 0;
+    find('heading').textContent = view === appearance ? '设置刘看山' : view === recall ? '读后自查' : '刘看山陪读';
+    if (view === appearance) {
       // Keep repeated +/- clicks under the pointer as the character changes size.
       const box = panel.getBoundingClientRect();
       const face = button.getBoundingClientRect();
@@ -161,14 +170,22 @@
     }
   }
   customize.addEventListener('click', () => {
-    showAppearance(true);
+    showPanelView(appearance);
     (smaller.disabled ? larger : smaller).focus();
   });
   function backToMenu() {
-    showAppearance(false);
-    customize.focus();
+    const opener = recall.hidden ? customize : checkin;
+    showPanelView(menu);
+    opener.focus();
   }
   find('back').addEventListener('click', backToMenu);
+  checkin.addEventListener('click', () => {
+    const heading = reader.querySelector('.ks-contents-list [aria-current="location"]')?.textContent.trim();
+    question.textContent = heading ? `读完「${heading}」，你会怎样用一句话概括这一节？` : '刚才读到的内容里，你记住了哪一个要点？';
+    showPanelView(recall);
+    question.focus({preventScroll: true});
+  });
+  find('checkin-done').addEventListener('click', () => setPanel(false));
   outfits.addEventListener('change', event => petAppearance.setOutfit(event.target.value));
   for (const [control, direction] of [[smaller, -1], [larger, 1]]) {
     control.addEventListener('click', () => {
@@ -229,7 +246,7 @@
   }
   function setPanel(open, returnFocus = true) {
     panel.hidden = !open;
-    showAppearance(false);
+    showPanelView(menu);
     button.setAttribute('aria-expanded', String(open));
     if (open) {
       hideReminder();
@@ -285,12 +302,12 @@
     if (panel.hidden || event.altKey || event.metaKey || event.ctrlKey) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (appearance.hidden) setPanel(false);
+      if (!menu.hidden) setPanel(false);
       else backToMenu();
     } else if (event.key === 'Home' || event.key === 'End' ||
                (['ArrowDown', 'ArrowUp'].includes(event.key) && !outfits.contains(event.target))) {
       event.preventDefault();
-      const options = Array.from((appearance.hidden ? find('menu') : appearance).querySelectorAll('button:enabled, input:checked'));
+      const options = Array.from(panel.querySelectorAll(':scope > div:not([hidden]) :is(button:enabled, input:checked)'));
       let next = options.indexOf(document.activeElement) + (event.key === 'ArrowUp' ? -1 : 1);
       if (event.key === 'Home') next = 0;
       if (event.key === 'End') next = options.length - 1;
@@ -302,7 +319,7 @@
   reader.addEventListener('cancel', event => {
     if (!panel.hidden) {
       event.preventDefault();
-      if (appearance.hidden) setPanel(false);
+      if (!menu.hidden) setPanel(false);
       else backToMenu();
     }
   });

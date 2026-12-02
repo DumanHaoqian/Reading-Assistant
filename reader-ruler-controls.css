@@ -1,0 +1,94 @@
+.ks-ruler-tools { position: relative; flex: none; }
+.ks-reader .ks-ruler-toggle {
+  min-height: 38px;
+  gap: 7px;
+  padding: 0 10px;
+  font-weight: 550;
+}
+.ks-reader .ks-ruler-toggle::before {
+  content: "";
+  width: 10px;
+  height: 16px;
+  border: 1px solid #637489;
+  border-radius: 3px;
+  background: linear-gradient(to bottom, #efafc1 25%, #eadd8a 25% 50%, #efbc96 50% 75%, #a1cdbe 75%);
+}
+.ks-reader .ks-ruler-toggle[aria-expanded="true"],
+.ks-reader .ks-ruler-toggle[data-active="true"] {
+  background: #e3edf8;
+  color: #234e80;
+}
+.ks-ruler-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 13px);
+  z-index: 5;
+  width: min(282px, calc(100vw - 24px));
+  max-height: min(380px, calc(100dvh - 90px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 15px;
+  border: 1px solid #bfcede;
+  border-radius: 12px;
+  background: #fbfdff;
+  box-shadow: 0 7px 24px #2c45682b;
+  color: #273d59;
+  font: 14px/1.5 var(--ui);
+}
+.ks-ruler-panel[hidden] { display: none; }
+.ks-ruler-panel :is(h2, h3, strong) { font-size: 15px; margin: 0; }
+.ks-ruler-panel p { margin: 8px 0 0; color: #52657b; font-size: 13px; }
+.ks-ruler-panel .ks-ruler-quote:not([hidden]) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 12px;
+  padding-left: 8px;
+  border-left: 2px solid #7895b6;
+  color: #344c67;
+}
+.ks-ruler-options, .ks-ruler-intensity {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  margin: 8px 0;
+}
+.ks-ruler-intensity { align-items: center; }
+.ks-ruler-intensity > span { color: #52657b; font-size: 13px; }
+.ks-reader .ks-ruler-panel button { min-height: 44px; white-space: normal; }
+.ks-ruler-panel :is(.ks-ruler-options, .ks-ruler-intensity) button {
+  border: 1px solid #c7d5e4;
+  background: #fff;
+  font-size: 13px;
+}
+.ks-ruler-panel :is(.ks-ruler-options, .ks-ruler-intensity) button[aria-pressed="true"] {
+  border-color: #647f9d;
+  background: #e8f0f9;
+  color: #234c7b;
+  font-weight: 650;
+}
+.ks-reader .ks-ruler-resume {
+  width: 100%;
+  justify-content: flex-start;
+  margin-top: 4px;
+  border-top: 1px solid #d5dfeb;
+  border-radius: 0;
+  color: #245594;
+  font-weight: 600;
+}
+@media (max-width: 700px) {
+  .ks-reader .ks-ruler-toggle { min-height: 44px; padding-inline: 7px; }
+}
+@media (max-width: 470px) {
+  .ks-imprint:has(.ks-ruler-tools) { gap: 6px; }
+  .ks-imprint .ks-ruler-tools { z-index: 6; }
+  .ks-imprint .ks-ruler-panel {
+    inset: calc(100% + 4px) auto auto -38px;
+    width: min(282px, calc(100vw - 24px));
+  }
+}
+@media (forced-colors: active) {
+  .ks-ruler-panel button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
+}

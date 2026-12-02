@@ -122,6 +122,9 @@
 }
 .ks-pet-panel [aria-pressed="true"] .ks-pet-option-value { color: #234e87; background: #d8e9fb; }
 .ks-pet-panel .ks-pet-resume { color: #285b99; }
+.ks-pet-question { margin: 6px 7px; color: #233b59; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.ks-pet-checkin-hint { margin: 8px 7px 12px; color: #52677c; }
+.ks-reader .ks-pet-recall .ks-pet-checkin-done { min-height: 44px; justify-content: center; color: #234e87; background: #e6effa; }
 .ks-pet-panel .ks-pet-preview { color: #4d617b; }
 .ks-reader .ks-pet-customize { border-top: 1px solid #d6e1ed; border-radius: 0; margin-top: 4px; }
 .ks-pet-customize span { font-size: 20px; }

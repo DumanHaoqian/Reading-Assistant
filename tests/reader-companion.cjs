@@ -695,3 +695,46 @@ test('focus reminders count foreground reading time and the visible spread, once
     assert.equal(await page.locator('.ks-pet-reminders').getAttribute('aria-pressed'), 'true');
   } finally { await context.close(); }
 });
+
+test('voluntary recall follows the selected chapter and returns keyboard focus without moving the spread', async () => {
+  for (const [sample, hasChapters] of [['d-opsd', true], ['answer-2015846048724181278', false]]) {
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    try {
+      const url = new URL(entry.href);
+      url.searchParams.set('sample', sample);
+      const page = await context.newPage();
+      await page.goto(url.href);
+      await page.locator('#open-reader').click();
+      const ribbon = page.locator('.ks-contents-toggle');
+      let expectedHeading;
+      if (hasChapters) {
+        await ribbon.click();
+        const chapter = page.locator('.ks-contents-list button').last();
+        expectedHeading = await chapter.textContent();
+        await chapter.click();
+      } else {
+        assert.ok(await ribbon.isHidden());
+      }
+      const counter = page.locator('.ks-counter');
+      const before = await counter.textContent();
+      const pet = page.locator('.ks-pet-button'), trigger = page.locator('.ks-pet-checkin');
+      const question = page.locator('.ks-pet-question');
+      await pet.click();
+      assert.ok(await question.isHidden(), 'opening the pet alone does not ask a question');
+      await trigger.click();
+      assert.ok(await question.evaluate(el => el === document.activeElement));
+      const prompt = await question.textContent();
+      if (hasChapters) assert.ok(prompt.includes(expectedHeading));
+      else assert.equal(prompt, '刚才读到的内容里，你记住了哪一个要点？');
+      await page.keyboard.press('Escape');
+      assert.ok(await trigger.evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('ArrowDown');
+      assert.ok(await page.locator('.ks-pet-checkin-done').evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Enter');
+      assert.ok(await pet.evaluate(el => el === document.activeElement));
+      assert.ok(await page.locator('.ks-pet-panel').isHidden());
+      assert.equal(await counter.textContent(), before);
+    } finally { await context.close(); }
+  }
+});

@@ -1,0 +1,92 @@
+/* Absolute grid children share the paper's body row without entering text flow
+   or the measurement probe. The ink, links and text selection stay on top. */
+.ks-reader .ks-leaf { position: relative; isolation: isolate; }
+.ks-ruler-layer {
+  position: absolute;
+  z-index: -1;
+  grid-area: 2 / 1 / 3 / 2;
+  inset: 0;
+  pointer-events: none;
+  --ruler-edge: #446385;
+}
+.ks-ruler-layer[hidden],
+.ks-ruler-layer [hidden] { display: none !important; }
+.ks-ruler-bands {
+  position: absolute;
+  inset: 0 -2px 0 -5px;
+  overflow: hidden;
+}
+.ks-ruler-band {
+  position: absolute;
+  inset-inline: 0;
+  border-radius: 3px;
+  background: var(--film);
+}
+.ks-ruler-band[data-color="rose"] { --film: #f3b9ce; }
+.ks-ruler-band[data-color="lemon"] { --film: #f0df84; }
+.ks-ruler-band[data-color="apricot"] { --film: #f6c596; }
+.ks-ruler-band[data-color="mint"] { --film: #aedbcb; }
+.ks-ruler-band[data-color="sky"] { --film: #b7cfe8; }
+::highlight(ks-ruler-sentence) { text-decoration: underline solid #61748b 1px; }
+.ks-ruler-rail {
+  position: absolute;
+  right: calc(100% + 5px);
+  width: 2px;
+  border-radius: 2px;
+  background: var(--ruler-edge);
+}
+.ks-reader .ks-ruler-handle {
+  position: absolute;
+  right: calc(100% + 1px);
+  transform: translateY(-50%);
+  width: clamp(24px, 2.7vw, 40px);
+  height: 44px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: none;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.ks-reader .ks-ruler-handle:active { cursor: grabbing; }
+.ks-reader .ks-ruler-handle:hover:enabled { background: transparent; }
+.ks-ruler-handle::before {
+  content: "";
+  position: absolute;
+  right: 5px;
+  top: calc(50% - 11px);
+  width: 13px;
+  height: 22px;
+  border: 1px solid var(--ruler-edge);
+  border-radius: 5px;
+  background: repeating-linear-gradient(to bottom, var(--ruler-edge) 0 1px, transparent 1px 4px) center / 6px 9px no-repeat, #f5f8fb;
+}
+.ks-ruler-handle::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  background: var(--ruler-edge);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.ks-ruler-handle:is(:hover, :focus-visible) { --ruler-edge: #1b426e; }
+.ks-leaf:last-child .ks-ruler-rail { right: auto; left: calc(100% + 5px); }
+.ks-leaf:last-child .ks-ruler-handle { right: auto; left: calc(100% + 1px); }
+.ks-leaf:last-child .ks-ruler-handle::before { right: auto; left: 5px; }
+.ks-leaf:last-child .ks-ruler-handle::after { right: auto; left: 0; transform: scaleX(-1); }
+@media (max-width: 700px) {
+  /* The wide touch targets for page turns reach into the paper margin.
+     Give the grip priority there while letting the surrounding margin pass taps through. */
+  .ks-volume:has(.ks-ruler-layer:not([hidden])) { z-index: 1; pointer-events: none; }
+  .ks-volume :is(.ks-body, .ks-running, .ks-folio, .ks-contents, .ks-contents-toggle) { pointer-events: auto; }
+}
+@media (forced-colors: active) {
+  .ks-ruler-layer { --ruler-edge: CanvasText; }
+  .ks-ruler-rail, .ks-ruler-handle::before { forced-color-adjust: none; }
+}
