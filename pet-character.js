@@ -202,7 +202,9 @@
           // Spread the growth over every exhale before the pop, so the bubble is
           // nearly full when the time is up however long the reader takes.
           const total = Math.max(exhaleTime, (dwell.until - dwell.start - lowerTime) / breathTime * exhaleTime);
-          frame.radius = maxRadius * clamp01(exhaled / total) ** .55;
+          const firstBreath = clamp01(exhaled / exhaleTime);
+          const remaining = clamp01((exhaled - exhaleTime) / Math.max(1, total - exhaleTime));
+          frame.radius = maxRadius * (.48 * firstBreath + .52 * remaining);
         }
         // Eyes on the bubble, edging outward as it grows.
         frame.gaze = [1.1 + .07 * frame.radius, .9];

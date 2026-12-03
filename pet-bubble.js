@@ -9,9 +9,9 @@
   const smallAngle = 14, fullAngle = 40;
   // The near edge sits inside the lip, so no background shows between them.
   const inset = .55;
-  const maxRadius = 11.5;
+  const maxRadius = 34;
   // Keep the rim and shine visible when the character is drawn small.
-  const minRimPx = .9, minShinePx = 1;
+  const minRimPx = 1.5, minShinePx = 1;
   const fmt = n => n.toFixed(2);
 
   function markup(id) {
@@ -19,14 +19,14 @@
       <defs>
         <radialGradient id="${id}-bubble-film" cx=".46" cy=".44" r=".58">
           <stop offset="0" stop-color="#ffffff" stop-opacity=".08"/>
-          <stop offset=".62" stop-color="#eaf6fc" stop-opacity=".2"/>
+          <stop offset=".62" stop-color="#a3dfed" stop-opacity=".45"/>
           <stop offset=".88" stop-color="#c7e3f4" stop-opacity=".5"/>
           <stop offset="1" stop-color="#9fc8e3" stop-opacity=".8"/>
         </radialGradient>
         <linearGradient id="${id}-bubble-edge" gradientUnits="userSpaceOnUse">
           <stop offset="0" stop-color="#8fb9d6" stop-opacity="0"/>
           <stop offset=".22" stop-color="#8fb9d6" stop-opacity=".85"/>
-          <stop offset="1" stop-color="#7fa9c8" stop-opacity=".9"/>
+          <stop offset="1" stop-color="#437e9c" stop-opacity=".9"/>
         </linearGradient>
       </defs>
       <g class="ks-bubble-body">
@@ -78,10 +78,10 @@
         film.setAttribute('ry', fmt(ry));
         film.setAttribute('stroke-width', fmt(Math.max(minRimPx * px, Math.min(.55, .2 + .03 * radius))));
         // Fade the rim from the lip outward, in the frame's own coordinates.
-        edge.setAttribute('x1', fmt(near[0]));
-        edge.setAttribute('y1', fmt(near[1]));
-        edge.setAttribute('x2', fmt(near[0] + direction[0] * 2 * rx));
-        edge.setAttribute('y2', fmt(near[1] + direction[1] * 2 * rx));
+        edge.setAttribute('x1', fmt(-rx));
+        edge.setAttribute('y1', 0);
+        edge.setAttribute('x2', fmt(rx));
+        edge.setAttribute('y2', 0);
         // A crescent of light on the upper far side, and a small glint opposite.
         const arc = (t, s = .72) => [s * rx * Math.cos(t), s * ry * Math.sin(t)];
         const [a, b] = [arc(-1.25), arc(-.35)];
