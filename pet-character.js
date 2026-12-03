@@ -23,6 +23,24 @@
   const { size, columns, fps, clips } = art;
   const frameTime = 1000 / fps;
   const blendTime = 4 * frameTime;
+  const book = window.KanshanBook;
+  const mouth = window.KanshanMouth?.idle;
+  const maxRadius = window.KanshanBubble?.maxRadius ?? 0;
+  const clamp01 = n => Math.min(1, Math.max(0, n));
+  const smooth = n => n * n * (3 - 2 * n);
+  // Ease toward a target with a time constant, whatever the display's frame rate.
+  const approach = (value, target, dt, tau) => target + (value - target) * Math.exp(-dt / tau);
+  // The eyes settle quickly and the head more slowly, so a glance leads and the head follows.
+  const eyeTau = 85, headTau = 240;
+  // How long a moving pointer holds a reading Kanshan's gaze before he returns to the page.
+  const attentionTime = 1800;
+
+  // Blowing a bubble: lower the book, then breathe. Each inhale holds the bubble
+  // still; each exhale pushes it a little farther out from the corner of the mouth.
+  const lowerTime = 650, inhaleTime = 1000, exhaleTime = 1600, breathTime = inhaleTime + exhaleTime;
+  const shrinkTime = 320, popTime = 260, promptAt = 700, popSettled = 1400;
+  // A bubble interrupted by a page turn deflates while the paw reaches for the corner.
+  const turnShrinkTime = (book.look + .3 * (1 - book.look)) * book.turnDuration;
 
   // The body, near eye and occasional far eye all come from the same official frame.
   function makeFace(host, id) {
@@ -61,13 +79,15 @@
         <g class="ks-fox-head">
           <use class="ks-fox-reading-upper" href="#${id}-art" clip-path="url(#${id}-upper)"/>
           ${eye(0)}${eye(1)}
+          ${window.KanshanBubble ? window.KanshanBubble.markup(id) : ''}
         </g>
         ${window.KanshanBook.markup(id)}
       </g></g></svg>`;
     const svg = sprite.firstElementChild;
     return {
       host, svg, head: svg.querySelector('.ks-fox-head'), anchor: svg.querySelector('.ks-fox-anchor'),
-      book: window.KanshanBook.bind(svg),
+      book: window.KanshanBook.bind(svg), bookGroup: svg.querySelector('.ks-fox-book'),
+      bubble: window.KanshanBubble?.bind(svg),
       image: svg.querySelector('.ks-fox-image'), garment: svg.querySelector('.ks-fox-garment'),
       ghost: svg.querySelector('.ks-fox-ghost'),
       ghostLayers: [svg.querySelector('.ks-fox-ghost-image'), svg.querySelector('.ks-fox-ghost-garment')],
@@ -84,33 +104,27 @@
     const faces = [makeFace(source, 'ks-source'), makeFace(pet, 'ks-reader')];
     const ready = new Map();
     let face = faces[0], activeClip = 'idle', requested = '', previousAction, cursor;
-    let began = performance.now(), pausedAt = null, timer, gazeFrame = 0, movingUntil = 0;
-    let turn, turnFrame, lastTurnSerial;
+    let began = performance.now(), pausedAt = null, timer, gazeFrame = 0, movingUntil = 0, lastTick = 0;
+    let turn, lastTurnSerial;
+    // Eased posture of the active face: gaze offset, raised head and lowered book.
+    const posture = { x: 0, y: 1.7, lift: 0, lower: 0 };
+    let dwell = null, lastDwell = '', lookUp = null, nextLookUp = 0, attentionUntil = 0;
 
     function holdingBook() {
       return face.host.dataset.pose === 'read' && !face.host.hasAttribute('data-dragging') &&
         (!face.svg.dataset.clip || face.svg.dataset.clip === 'idle');
     }
+    function settle(item) {
+      item.head.style.removeProperty('transform');
+      item.bookGroup.style.removeProperty('transform');
+      item.bubble?.draw(null);
+    }
     function stopTurn() {
       if (!turn) return;
-      cancelAnimationFrame(turnFrame);
       turn.face.book.setTurn(0, 1);
       turn.face.head.style.removeProperty('transform');
       turn = null;
       updateGaze();
-    }
-    function stepTurn(now) {
-      const progress = Math.max(0, Math.min(1, turn.start +
-        (now - turn.began) / window.KanshanBook.turnDuration * turn.velocity));
-      turn.progress = progress;
-      face.book.setTurn(progress, turn.side);
-      // Lower the chin toward the raised paper, keeping the paws and feet planted.
-      const bend = Math.sin(Math.PI * progress) ** 2;
-      const lean = -1.7 - 1.3 * turn.side * Math.sin(2 * Math.PI * progress);
-      face.head.style.transform = `skewX(${lean}deg) scaleY(${.96 - .036 * bend})`;
-      updateGaze();
-      if ((turn.velocity > 0 && progress === 1) || (turn.velocity < 0 && progress === 0)) stopTurn();
-      else turnFrame = requestAnimationFrame(stepTurn);
     }
     function startTurn(side) {
       const now = performance.now();
@@ -124,8 +138,117 @@
         turn.velocity = velocity;
       } else {
         turn = { face, side, velocity: 1, start: 0, progress: 0, began: now };
-        stepTurn(now);
+        // A bubble still on the lips deflates as the paw moves into the turn.
+        if (dwell && dwell.phase !== 'pop') shrink(now, turnShrinkTime);
       }
+      updateGaze();
+    }
+
+    function emit(type) {
+      face.host.dispatchEvent(new CustomEvent('ks:dwell', { detail: { type }, bubbles: true }));
+    }
+    function shrink(now, duration) {
+      if (!dwell) return;
+      // Deflate from what is on screen; a shrink that has not drawn yet keeps its start.
+      const current = dwell.frame ?? dwell;
+      dwell = { phase: 'shrink', start: now, duration, radius: current.radius ?? 0,
+        stretch: current.stretch ?? 1, lower: posture.lower };
+    }
+    // The host page owns the clock: data-dwell="blow" with data-dwell-until (a
+    // performance.now() time) starts a bubble, "pop" ends it, and removing the
+    // attribute lets the bubble deflate back into the mouth.
+    function dwellChanged() {
+      const { dwell: value, dwellUntil } = face.host.dataset;
+      const key = value === 'blow' ? 'blow ' + (dwellUntil || '') : value || '';
+      if (key === lastDwell) return;
+      lastDwell = key;
+      const now = performance.now();
+      if (value === 'blow') {
+        dwell = reduceMotion.matches ? null : { phase: 'blow', start: now,
+          until: Number(dwellUntil) > now + lowerTime ? Number(dwellUntil) : now + 175000 };
+      } else if (value === 'pop') {
+        emit('popped');
+        if (dwell?.phase === 'blow' && !turn) {
+          dwell = { phase: 'pop', start: now, radius: dwell.frame?.radius ?? 0,
+            stretch: dwell.frame?.stretch ?? 1, lower: posture.lower };
+        } else {
+          if (dwell?.phase === 'blow') shrink(now, shrinkTime);
+          emit('prompt');
+        }
+      } else if (dwell?.phase === 'blow') shrink(now, shrinkTime);
+      updateGaze();
+    }
+
+    // What the bubble, breath, head and eyes are doing at this moment.
+    function dwellFrame(now) {
+      if (!dwell) return null;
+      const t = now - dwell.start;
+      const frame = { radius: 0, stretch: 1, pop: null, breath: 0, lower: 1, lift: .35, gaze: null };
+      if (dwell.phase === 'blow') {
+        frame.lower = smooth(clamp01(t / lowerTime));
+        const breathing = t - lowerTime;
+        if (breathing > 0) {
+          const count = Math.floor(breathing / breathTime), within = breathing - count * breathTime;
+          let exhaled = count * exhaleTime;
+          if (within < inhaleTime) {
+            // Drawing breath: the chest rises and the bubble holds its size.
+            frame.breath = smooth(within / inhaleTime);
+          } else {
+            const v = (within - inhaleTime) / exhaleTime;
+            exhaled += exhaleTime * (.5 - .5 * Math.cos(Math.PI * v));
+            frame.breath = 1 - smooth(v);
+            frame.stretch = 1 + .07 * Math.sin(Math.PI * v);
+          }
+          // Spread the growth over every exhale before the pop, so the bubble is
+          // nearly full when the time is up however long the reader takes.
+          const total = Math.max(exhaleTime, (dwell.until - dwell.start - lowerTime) / breathTime * exhaleTime);
+          frame.radius = maxRadius * clamp01(exhaled / total) ** .55;
+        }
+        // Eyes on the bubble, edging outward as it grows.
+        frame.gaze = [1.1 + .07 * frame.radius, .9];
+        dwell.frame = frame;
+        return frame;
+      }
+      if (dwell.phase === 'shrink') {
+        const k = clamp01(t / dwell.duration), eased = smooth(k);
+        frame.radius = dwell.radius * (1 - eased);
+        frame.stretch = 1 + (dwell.stretch - 1) * (1 - k) - .05 * Math.sin(Math.PI * k);
+        frame.lower = dwell.lower * (1 - eased);
+        frame.lift = .35 * (1 - eased);
+        dwell.frame = frame;
+        if (k >= 1) dwell = null;
+        return frame;
+      }
+      // Pop, then glance down at the book, then raise it to read again.
+      frame.pop = t < popTime ? t / popTime : null;
+      frame.radius = frame.pop === null ? 0 : dwell.radius;
+      frame.stretch = dwell.stretch;
+      frame.gaze = t < 180 ? [1.1 + .07 * dwell.radius, .9] : [-.3, 2.3];
+      frame.settling = true;
+      frame.lift = .35 * (1 - smooth(clamp01((t - 300) / 450)));
+      frame.lower = dwell.lower * (1 - smooth(clamp01((t - 380) / 520)));
+      if (t >= promptAt && !dwell.prompted) {
+        dwell.prompted = true;
+        emit('prompt');
+      }
+      if (t >= popSettled) dwell = null;
+      return frame;
+    }
+
+    // The reader's eyes drift along a line of print, then hop back to the next.
+    function readingGaze(now) {
+      const line = 3400, u = (now % line) / line;
+      const sweep = u < .9 ? u / .9 : 1 - smooth((u - .9) / .1);
+      return [-1.1 + 2.1 * sweep, 1.85];
+    }
+    function pointerGaze(eye) {
+      if (!cursor || !eye.bounds) return null;
+      const matrix = eye.socket.getScreenCTM();
+      if (!matrix || !matrix.a || !matrix.d) return null;
+      const local = cursor.matrixTransform(matrix.inverse());
+      const dx = local.x - eye.bounds[2] / 2, dy = local.y - eye.bounds[3] / 2;
+      const distance = Math.max(18, Math.hypot(dx, dy));
+      return [2.5 * dx / distance, 2 * dy / distance];
     }
 
     function dress(item) {
@@ -145,33 +268,113 @@
     }
     document.addEventListener('ks:appearance', () => faces.forEach(dress));
 
-    function updateEyes() {
+    // One frame of the reading choreography: the page turn, the bubble and the
+    // breath it rides on, where the eyes look, and how the head and book follow.
+    function tick() {
       gazeFrame = 0;
       if (document.hidden) return;
-      for (const { socket, pupil, bounds } of face.eyes) {
-        if (!bounds) continue;
-        const reading = face.svg.hasAttribute('data-book-open');
-        let x = 0, y = reading ? 1.7 : 0;
-        if (cursor) {
-          const matrix = socket.getScreenCTM();
-          if (!matrix || !matrix.a || !matrix.d) continue;
-          const local = cursor.matrixTransform(matrix.inverse());
-          const dx = local.x - bounds[2] / 2, dy = local.y - bounds[3] / 2;
-          const distance = Math.max(18, Math.hypot(dx, dy));
-          x = 2.5 * dx / distance;
-          y = 2 * dy / distance;
+      // Same clock as the turn and bubble start times.
+      const now = performance.now();
+      const dt = lastTick ? Math.min(64, Math.max(0, now - lastTick)) : 16;
+      lastTick = now;
+      const open = face.svg.hasAttribute('data-book-open');
+      const lively = open && face.host.hasAttribute('data-lively') && !reduceMotion.matches;
+
+      if (turn) {
+        turn.progress = clamp01(turn.start + (now - turn.began) / book.turnDuration * turn.velocity);
+        face.book.setTurn(turn.progress, turn.side);
+        // At either end the sheet lies flat and both paws are back on the covers.
+        if ((turn.velocity > 0 && turn.progress === 1) || (turn.velocity < 0 && turn.progress === 0)) turn = null;
+      }
+      const moment = dwellFrame(now);
+
+      // Every so often, look up from the book: the eyes rise first, then the head.
+      if (lively && !moment && !turn) {
+        if (!nextLookUp) nextLookUp = now + 1800 + Math.random() * 1400;
+        if (!lookUp && now >= nextLookUp) lookUp = { start: now, hold: 1300 + Math.random() * 900 };
+        if (lookUp && now > lookUp.start + lookUp.hold) {
+          lookUp = null;
+          nextLookUp = now + 7000 + Math.random() * 8000;
+        }
+      } else if (lookUp || !lively) {
+        lookUp = null;
+        nextLookUp = 0;
+      }
+
+      let target = moment?.gaze, lift = moment ? moment.lift : 0;
+      // A moving pointer catches his eye for a moment, even mid-bubble; the
+      // look back at the book after a pop is the one beat it does not interrupt.
+      if (lively && cursor && now < attentionUntil && !moment?.settling) {
+        const toPointer = pointerGaze(face.eyes.find(eye => eye.bounds) || face.eyes[0]);
+        if (toPointer) target = toPointer;
+      }
+      if (!target && lively) {
+        if (lookUp) {
+          const toPointer = pointerGaze(face.eyes.find(eye => eye.bounds) || face.eyes[0]);
+          target = toPointer ? [toPointer[0], Math.min(toPointer[1], -.4)] : [.5, -1.5];
+          lift = now - lookUp.start > 120 ? 1 : 0;
+        } else target = readingGaze(now);
+      }
+      if (target) {
+        posture.x = approach(posture.x, target[0], dt, eyeTau);
+        posture.y = approach(posture.y, target[1], dt, eyeTau);
+      }
+      posture.lift = approach(posture.lift, lift, dt, headTau);
+      if (Math.abs(posture.lift) < .002) posture.lift = 0;
+      posture.lower = moment ? moment.lower : 0;
+
+      // Eyes: the eased gaze while reading or blowing, otherwise the pointer.
+      for (const eye of face.eyes) {
+        if (!eye.bounds) continue;
+        let x, y;
+        if (target) [x, y] = [posture.x, posture.y];
+        else {
+          [x, y] = pointerGaze(eye) || [0, open ? 1.7 : 0];
+          if (eye === face.eyes[0]) [posture.x, posture.y] = [x, y];
         }
         if (turn) {
-          const glance = Math.sin(Math.PI * turn.progress) ** 2;
-          x += (turn.side * Math.cos(Math.PI * turn.progress) * 1.9 - x) * glance;
-          y += (2 - y) * glance;
+          // Look at the corner first, follow the sheet over the spine, then return to the print.
+          const p = turn.progress, sheet = book.sheet(p);
+          const weight = p < book.look ? smooth(p / book.look) : 1 - smooth(clamp01((p - .84) / .16));
+          x += (turn.side * Math.cos(Math.PI * sheet) * 1.9 - x) * weight;
+          y += (2 - 1.2 * Math.sin(Math.PI * sheet) - y) * weight;
         }
-        pupil.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
+        eye.pupil.setAttribute('transform', `translate(${x.toFixed(2)} ${y.toFixed(2)})`);
       }
-      if (cursor && performance.now() < movingUntil) updateGaze();
+
+      // The head bows toward the paper during a turn and rises to look up or breathe in.
+      const breath = moment?.breath ?? 0;
+      let skew = -1.7 + 1.1 * posture.lift + .3 * breath, scale = .96 + .016 * posture.lift + .007 * breath;
+      if (turn) {
+        const q = book.handProgress(turn.progress);
+        skew -= 1.3 * turn.side * Math.sin(2 * Math.PI * q);
+        scale -= .036 * Math.sin(Math.PI * q) ** 2 + .01 * smooth(clamp01(turn.progress / book.look)) * (1 - q);
+      }
+      if (open && (turn || posture.lift || breath)) {
+        face.head.style.transform = `skewX(${skew.toFixed(3)}deg) scaleY(${scale.toFixed(4)})`;
+      } else face.head.style.removeProperty('transform');
+      // Lowering tips the top of the book away; the paws on the near edge stay put.
+      if (open && posture.lower > .001) {
+        face.bookGroup.style.transformOrigin = '99px 141px';
+        face.bookGroup.style.transform = `scale(1, ${(1 - .1 * posture.lower).toFixed(4)})`;
+      } else face.bookGroup.style.removeProperty('transform');
+
+      // The bubble is anchored to the mouth of the frame currently on screen.
+      const anchor = open && moment && face.svg.dataset.clip === 'idle' && mouth?.[Number(face.svg.dataset.frame)];
+      if (anchor) {
+        const scale = face.svg.getScreenCTM();
+        moment.pixelsPerUnit = scale ? Math.hypot(scale.a, scale.b) : 1;
+      }
+      face.bubble?.draw(anchor || null, moment || {});
+
+      if (turn || dwell || lively || posture.lift || (cursor && now < movingUntil)) updateGaze();
+      else lastTick = 0;
     }
-    function updateGaze() {
-      if (!gazeFrame && !document.hidden) gazeFrame = requestAnimationFrame(updateEyes);
+    // Called with the host element when the character itself is moved, which
+    // shifts the pointer's direction just as moving the pointer would.
+    function updateGaze(moved) {
+      if (moved instanceof Element && cursor) attentionUntil = performance.now() + attentionTime;
+      if (!gazeFrame && !document.hidden) gazeFrame = requestAnimationFrame(tick);
     }
     // Official clips each begin from their own pose, so a cut from the middle of
     // one clip into the first frame of another visibly jumps. Hold the outgoing
@@ -282,9 +485,20 @@
     function synchronize() {
       const next = faces[reader.open ? 1 : 0];
       const changed = face !== next;
-      if (changed) stopTurn();
+      if (changed) {
+        stopTurn();
+        settle(face);
+        dwell = lookUp = null;
+        lastDwell = '';
+        posture.lift = posture.lower = 0;
+      }
       face = next;
       if (changed) previousAction = undefined;
+      if (reduceMotion.matches && dwell) {
+        dwell = null;
+        settle(face);
+      }
+      dwellChanged();
       const { action, dragging, pose } = face.host.dataset;
       const state = dragging ? 'carry' : action || (pose === 'read' ? 'read' : 'idle');
       const transition = state !== previousAction;
@@ -307,7 +521,8 @@
     }
     for (const item of faces) {
       new MutationObserver(synchronize).observe(item.host, {
-        attributes: true, attributeFilter: ['data-action','data-pose','data-dragging','data-turn-serial'],
+        attributes: true, attributeFilter: ['data-action','data-pose','data-dragging','data-turn-serial',
+          'data-dwell', 'data-dwell-until', 'data-lively'],
       });
       const moving = () => { movingUntil = performance.now() + 700; updateGaze(); };
       item.host.addEventListener('animationstart', moving);
@@ -315,6 +530,7 @@
     }
     function point(event) {
       cursor = event.pointerType === 'touch' ? null : new DOMPoint(event.clientX, event.clientY);
+      if (cursor) attentionUntil = performance.now() + attentionTime;
       updateGaze();
     }
     function resetEyes() { cursor = null; updateGaze(); }
@@ -334,8 +550,17 @@
         gazeFrame = 0;
         cursor = null;
       } else {
-        if (pausedAt !== null) began += performance.now() - pausedAt;
+        if (pausedAt !== null) {
+          const away = performance.now() - pausedAt;
+          began += away;
+          // Breathing pauses with the tab; the bubble resumes where it was.
+          if (dwell) {
+            dwell.start += away;
+            if (dwell.until) dwell.until += away;
+          }
+        }
         pausedAt = null;
+        lastTick = 0;
         synchronize();
       }
     });
@@ -343,5 +568,9 @@
     return updateGaze;
   }
 
-  window.KanshanCharacter = { attach };
+  window.KanshanCharacter = {
+    attach,
+    // Shared with pages that pace or label the bubble.
+    timing: { lowerTime, inhaleTime, exhaleTime, breathTime, promptAt, turnDuration: book.turnDuration },
+  };
 })();

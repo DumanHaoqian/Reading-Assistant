@@ -73,8 +73,14 @@
   let reminders = preference('reminders') === 'true';
   const petAppearance = window.KanshanAppearance;
   let reading = false, contentsOpen = false, turnSerial = 0;
-  let signature = null, budget = 0, elapsed = 0, startedAt = null, notified = false;
-  let clockTimer, poseTimer, blinkTimer;
+  let signature = null, elapsed = 0, startedAt = null, notified = false, blowing = false;
+  let clockTimer, blowTimer, promptTimer, poseTimer, blinkTimer, position;
+  // Foreground time on one spread. After a few settled seconds Kanshan lowers
+  // the book and blows a bubble; at the deadline it pops and he looks back at
+  // the page. With 专注提醒 on he then suggests picking up the sentence again.
+  const blowAfter = 5000, deadline = 180000;
+  const promptDelay = window.KanshanCharacter.timing?.promptAt ?? 700;
+  pet.dataset.lively = '';
 
   function rest() {
     clearTimeout(poseTimer);
@@ -136,6 +142,7 @@
     recall.hidden = view !== recall;
     panel.scrollTop = 0;
     find('heading').textContent = view === appearance ? '设置刘看山' : view === recall ? '读后自查' : '刘看山陪读';
+    position?.refresh();
     if (view === appearance) {
       // Keep repeated +/- clicks under the pointer as the character changes size.
       const box = panel.getBoundingClientRect();
@@ -199,26 +206,65 @@
     ], { duration: 420, easing: 'ease-in-out' });
   });
 
-  // Charge only active reading time. Relayout changes the budget for the visible
-  // prose, while only an actual navigation starts the clock from zero.
+  // Charge only active reading time. Opening the menu, the contents or another
+  // tab pauses it; only an actual navigation starts the clock from zero.
   function stopClock() {
     clearTimeout(clockTimer);
+    clearTimeout(blowTimer);
     if (startedAt !== null) elapsed += performance.now() - startedAt;
     startedAt = null;
   }
+  // Both timers are set together, so a long stretch of reading reaches the
+  // deadline even when the bubble only started part-way through it.
   function syncClock() {
     stopClock();
-    if (!reading || !reminders || notified || document.hidden || !panel.hidden || contentsOpen) return;
+    if (!reading || notified || document.hidden || !panel.hidden || contentsOpen) {
+      settleBubble();
+      return;
+    }
     startedAt = performance.now();
-    clockTimer = setTimeout(() => {
-      stopClock();
-      if (!document.hidden && reading && !contentsOpen && panel.hidden && reminders) showReminder();
-    }, Math.max(0, budget - elapsed));
+    if (elapsed >= blowAfter) startBlowing();
+    else blowTimer = setTimeout(startBlowing, blowAfter - elapsed);
+    clockTimer = setTimeout(reachDeadline, Math.max(0, deadline - elapsed));
+  }
+  function readingTime() {
+    return elapsed + (startedAt === null ? 0 : performance.now() - startedAt);
+  }
+  function startBlowing() {
+    if (blowing) return;
+    blowing = true;
+    // The character paces the bubble so it is nearly full when the time is up.
+    pet.dataset.dwellUntil = String(performance.now() + Math.max(0, deadline - readingTime()));
+    pet.dataset.dwell = 'blow';
+  }
+  // A pause interrupts the blowing: the bubble deflates back into the mouth.
+  function settleBubble() {
+    if (!blowing) return;
+    blowing = false;
+    delete pet.dataset.dwell;
+  }
+  function reachDeadline() {
+    stopClock();
+    notified = true;
+    blowing = false;
+    pet.dataset.dwell = 'pop';
+    // Wait for the pop and the glance down at the book before speaking.
+    clearTimeout(promptTimer);
+    promptTimer = setTimeout(() => {
+      if (reading && reminders && notified && !document.hidden && panel.hidden && !contentsOpen) showReminder();
+    }, reduceMotion.matches ? 0 : promptDelay);
+  }
+  // A new page, or a fresh start after changing the reminder setting.
+  function restartClock() {
+    stopClock();
+    clearTimeout(promptTimer);
+    elapsed = 0;
+    notified = false;
+    blowing = false;
+    delete pet.dataset.dwell;
   }
   function setPage(detail) {
     signature = detail.signature;
-    const units = (detail.text || '').match(/\p{Script=Han}|[\p{Script=Latin}\p{N}]+/gu);
-    budget = 120000 + Math.ceil((units?.length || 0) * 60000 / 450);
   }
   function hideReminder() {
     const returnFocus = bubble.contains(document.activeElement) && reading && reader.open;
@@ -227,11 +273,9 @@
     if (returnFocus) button.focus({preventScroll: true});
   }
   function showReminder() {
-    stopClock();
-    notified = true;
     bubble.hidden = false;
-    status.textContent = '要接着这页读吗？';
-    play('blow', 850);
+    status.textContent = '我们接着这句读吧';
+    position?.refresh();
   }
   function setPanel(open, returnFocus = true) {
     panel.hidden = !open;
@@ -253,9 +297,7 @@
   remindersButton.addEventListener('click', () => {
     reminders = !reminders;
     save('reminders', reminders);
-    stopClock();
-    elapsed = 0;
-    notified = false;
+    restartClock();
     hideReminder();
     renderReminderPreference();
     syncClock();
@@ -312,17 +354,15 @@
     const detail = event.detail;
     switch (detail.type) {
       case 'open':
-        stopClock();
+        restartClock();
         reading = true;
         contentsOpen = false;
-        elapsed = 0;
-        notified = false;
         setPage(detail);
         syncClock();
         rest();
         break;
       case 'close':
-        stopClock();
+        restartClock();
         reading = false;
         hideReminder();
         setPanel(false, false);
@@ -331,9 +371,8 @@
         if (!reading) break;
         const hadBubble = !bubble.hidden;
         hideReminder();
-        stopClock();
-        elapsed = 0;
-        notified = false;
+        // Removing the bubble in the same task as the turn lets it deflate as the paw moves in.
+        restartClock();
         setPage(detail);
         pet.dataset.direction = detail.direction < 0 ? 'left' : 'right';
         if (hadBubble) play('hop', 680);
@@ -395,7 +434,7 @@
   }
 
   const updateGaze = window.KanshanCharacter.attach({ source, pet, reduceMotion });
-  window.KanshanPosition.attach({
+  position = window.KanshanPosition.attach({
     source, pet, button, onMove: updateGaze,
     onDragStart(host) {
       if (host === pet && !panel.hidden) setPanel(false, false);

@@ -279,10 +279,14 @@
         }
       });
       restore();
+      return restore;
     }
 
-    makeMovable(source, source, 'source');
-    makeMovable(pet, button, 'reader');
+    const restorers = [makeMovable(source, source, 'source'), makeMovable(pet, button, 'reader')];
+    // The resize observer only places a newly shown panel or bubble at the next
+    // rendering step. Callers that reveal one place it at once, so it never
+    // appears for a frame hanging off the edge of the screen.
+    return { refresh() { restorers.forEach(restore => restore()); } };
   }
 
   window.KanshanPosition = { attach };

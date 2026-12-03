@@ -682,27 +682,69 @@ test('focus reminders count foreground reading time and the visible spread, once
       delete document.visibilityState;
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    const units = await page.locator('.ks-leaf:visible .ks-body').evaluateAll(bodies => {
-      const text = bodies.map(body => body.innerText).join('\n');
-      return (text.match(/\p{Script=Han}|[\p{Script=Latin}\p{N}]+/gu) || []).length;
-    });
-    assert.ok(units > 20);
-    const duration = 120000 + Math.ceil(units * 60000 / 450);
+    const duration = 180000;
     await page.clock.fastForward(duration - 2000);
-    assert.ok(await bubble.isHidden(), 'reading estimate plus two full minutes of grace');
+    assert.ok(await bubble.isHidden(), 'three full minutes of foreground reading on this spread');
     await page.clock.fastForward(4000);
-    assert.ok(await bubble.isVisible(), 'the deadline uses the current spread');
+    // The prompt follows the pop and Kanshan's glance back at the book.
+    await bubble.waitFor({timeout: 3000});
+    assert.equal(await bubble.locator('[role="status"]').textContent(), '我们接着这句读吧');
     await page.locator('.ks-pet-dismiss').click();
     await page.clock.fastForward(duration * 2);
     assert.ok(await bubble.isHidden(), 'dismissal silences the current spread');
     await page.locator('.ks-next').click();
     assert.ok(await bubble.isHidden());
     await page.clock.fastForward(600000);
-    assert.ok(await bubble.isVisible(), 'a new page gets a fresh timer');
+    await bubble.waitFor({timeout: 3000});
     await page.locator('.ks-exit').click();
     await openBook(page);
     await page.locator('.ks-pet-button').click();
     assert.equal(await page.locator('.ks-pet-reminders').getAttribute('aria-pressed'), 'true');
+  } finally { await context.close(); }
+});
+
+test('Kanshan blows a bubble after five seconds on a spread, lets it go on a turn and pops it at three minutes', async () => {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 800 }, reducedMotion: 'no-preference' });
+  try {
+    const page = await context.newPage();
+    await page.clock.install();
+    await openBook(page);
+    const pet = page.locator('.ks-pet');
+    const radius = () => page.evaluate(() => {
+      const bubble = document.querySelector('.ks-pet .ks-bubble');
+      return bubble.getAttribute('display') === 'none' ? 0 : Number(bubble.querySelector('.ks-bubble-film').getAttribute('rx'));
+    });
+    await page.clock.fastForward(3000);
+    assert.equal(await pet.getAttribute('data-dwell'), null, 'he settles in before blowing');
+    await page.clock.fastForward(3000);
+    assert.equal(await pet.getAttribute('data-dwell'), 'blow');
+    await page.waitForFunction(() => {
+      const film = document.querySelector('.ks-pet .ks-bubble:not([display="none"]) .ks-bubble-film');
+      return film && Number(film.getAttribute('rx')) > .3;
+    }, null, {timeout: 5000});
+    // The near end stays at the corner of the mouth, inside the jaw line.
+    const gap = await page.evaluate(() => {
+      const svg = document.querySelector('.ks-pet .ks-fox');
+      const body = svg.querySelector('.ks-bubble-body');
+      const {e, f} = body.transform.baseVal.consolidate().matrix;
+      const reach = Number(body.querySelector('.ks-bubble-film').getAttribute('rx'));
+      // The sprite may have advanced one frame since the bubble was drawn.
+      const frame = Number(svg.dataset.frame), anchors = window.KanshanMouth.idle;
+      return Math.min(...[frame, (frame + anchors.length - 1) % anchors.length].map(index =>
+        Math.hypot(e - anchors[index][0], f - anchors[index][1]) - reach));
+    });
+    assert.ok(gap < 0, 'the bubble overlaps the lip instead of floating beside it: ' + gap);
+
+    await page.locator('.ks-next').click();
+    assert.equal(await pet.getAttribute('data-dwell'), null, 'a page turn lets the bubble go');
+    await page.waitForFunction(() => document.querySelector('.ks-pet .ks-bubble').getAttribute('display') === 'none',
+      null, {timeout: 2000});
+
+    await page.clock.fastForward(182000);
+    assert.equal(await pet.getAttribute('data-dwell'), 'pop');
+    await page.waitForTimeout(1500);
+    assert.equal(await radius(), 0);
+    assert.ok(await page.locator('.ks-pet-bubble').isHidden(), 'without 专注提醒 the bubble pops quietly');
   } finally { await context.close(); }
 });
 

@@ -30,6 +30,15 @@ async function pauseAnimationClock(page) {
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
 }
 
+// Milliseconds into a turn at which the paws reach the given progress. The turn
+// opens with a look at the corner before any paw moves.
+async function handsAt(page, progress) {
+  return page.evaluate(p => {
+    const {turnDuration, look} = window.KanshanBook;
+    return Math.round(turnDuration * (look + (1 - look) * p));
+  }, progress);
+}
+
 async function paperAfter(page, milliseconds) {
   await page.clock.runFor(milliseconds);
   return page.locator('.ks-pet-button .ks-book-sheet').evaluate(leaf => {
@@ -67,6 +76,8 @@ test('the sheet crosses the binding in both directions and mirrors with the comp
         for (const [arrow, direction] of [['.ks-next', 1], ['.ks-prev', -1]]) {
           if (reminder) {
             await page.clock.fastForward(600000);
+            // The bubble pops first; the prompt follows once Kanshan glances at the book.
+            await page.clock.runFor(1000);
             assert.ok(await page.locator('.ks-pet-bubble').isVisible());
           }
           await page.locator(arrow).click();
@@ -85,15 +96,16 @@ test('the sheet crosses the binding in both directions and mirrors with the comp
             });
             assert.ok(screenDirection * shift > 1, 'the celebration hop follows the facing direction');
           } else {
-            const start = await paperAfter(page, 170);
-            const middle = await paperAfter(page, 320);
-            const end = await paperAfter(page, 340);
+            const [pickup, mid, land] = [await handsAt(page, .17), await handsAt(page, .5), await handsAt(page, .85)];
+            const start = await paperAfter(page, pickup);
+            const middle = await paperAfter(page, mid - pickup);
+            const end = await paperAfter(page, land - mid);
             assert.ok(start && middle && end, 'a sheet is visible at pickup, mid-turn and landing');
             assert.ok(start.x * screenDirection > 1 && end.x * screenDirection < -1, 'one sheet travels across the binding');
             assert.ok(middle.lift > Math.max(start.lift, end.lift) + 3, 'the page lifts off the spread');
             const feet = [start.footX, middle.footX, end.footX];
             assert.ok(Math.max(...feet) - Math.min(...feet) < 1, 'the feet stay planted as the paper moves');
-            assert.equal(await paperAfter(page, 250), null, 'the leaf has settled before another turn');
+            assert.equal(await paperAfter(page, await handsAt(page, 1) - land + 100), null, 'the leaf has settled before another turn');
           }
           assert.match(await page.locator('.ks-counter').innerText(), direction === 1 ? /^第 3–4 \/ / : /^第 1–2 \/ /);
         }
@@ -114,7 +126,7 @@ test('quickly turning back lays the lifted sheet down without starting a second 
     const first = await counter.innerText();
     await page.locator('.ks-next').click();
     assert.notEqual(await counter.innerText(), first);
-    const raised = await paperAfter(page, 560);
+    const raised = await paperAfter(page, await handsAt(page, .57));
     assert.ok(raised && raised.x < 0, 'the sheet is above the far side of the binding');
     await page.locator('.ks-prev').click();
     assert.equal(await counter.innerText(), first);

@@ -4,8 +4,19 @@
   // Coordinates match the 192 px official resting pose. The spine joins the
   // far edge beside Kanshan's chest to the near edge between the two paws.
   const strips = 10;
-  const turnDuration = 980;
+  // Kanshan first looks at the corner, and only then does a paw move.
+  const look = .14;
+  const turnDuration = 1120;
   const pi = Math.PI;
+  const clamp01 = n => Math.min(1, Math.max(0, n));
+  // Progress of the hands and paper once the look at the corner is over.
+  const handProgress = p => clamp01((clamp01(p) - look) / (1 - look));
+  // How far the moving sheet has travelled from its own page (0) to the other (1).
+  function sheetTurn(p) {
+    // The initial hold gives the paw a moment to lift the free corner.
+    const t = clamp01((handProgress(p) - .045) / .91);
+    return t * t * (3 - 2 * t);
+  }
   const fmt = point => point.map(n => n.toFixed(2)).join(' ');
 
   // Integrating the local tangent preserves the length of a sheet as it curls.
@@ -114,7 +125,7 @@
     const rightPaw = group.querySelector('.ks-book-grip-right');
     const front = sheet.getAttribute('fill'), back = front.replace('leaf-front', 'leaf-back');
     function setTurn(progress, sign = 1) {
-      const p = Math.min(1, Math.max(0, progress));
+      const p = handProgress(progress);
       const reverse = sign < 0;
       const pickup = Math.sin(pi * Math.min(1, p / .36)) ** 2;
       const catchPage = Math.sin(pi * Math.max(0, (p - .69) / .31)) ** 2;
@@ -125,9 +136,7 @@
         sheetGroup.setAttribute('display', 'none');
         return;
       }
-      // The initial hold gives the paw a moment to lift the free corner.
-      const t = Math.max(0, Math.min(1, (p - .045) / .91));
-      const swept = t * t * (3 - 2 * t);
+      const swept = sheetTurn(progress);
       const turn = reverse ? 1 - swept : swept;
       const far = paperRow(turn, 0), near = paperRow(turn, 1);
       sheetGroup.removeAttribute('display');
@@ -147,5 +156,5 @@
     setTurn(0);
     return {setTurn};
   }
-  window.KanshanBook = {markup, bind, turnDuration};
+  window.KanshanBook = {markup, bind, turnDuration, look, handProgress, sheet: sheetTurn};
 })();
