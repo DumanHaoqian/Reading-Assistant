@@ -19,6 +19,13 @@ ALLOWED = BLOCKS | set("img b strong em i u s br code a sub sup mark kbd small".
 MATH = set("math mrow mi mn mo ms mtext mspace mfrac msqrt mroot msub msup msubsup munder mover munderover mtable mtr mtd mfenced menclose mpadded mstyle semantics annotation mmultiscripts mprescripts none".split())
 DISCARD = set("script style template noscript svg iframe canvas video audio form button input select textarea object embed link meta".split())
 STATS = ("upvotes", "comments", "favorites", "likes")
+# These cells in the original exports contained bare TeX in otherwise plain text.
+# Match the known transcription only. A backslash elsewhere can be part of a file path.
+TABLE_FORMULAS = {
+    "answer-2102717162964234592": (r"c_{\mathrm{lf}}", r"\le 20\,\mathrm{dB}",
+                                     r"0.035\sim 0.116", r"25.7\sim 30.1\,\mathrm{dB}", r"\lambda_z(0)=5"),
+    "article-2106080485843719186": (r"16\times2=32",),
+}
 
 
 def urls(values):
@@ -46,9 +53,13 @@ def image_urls(img):
     return urls([img.get(k) for k in ("data-original", "data-actualsrc", "data-src", "src")])
 
 
+def image_tex(img):
+    return img.get("data-tex") or (img.get("alt") if "ee_img" in img.get("class", []) else None)
+
+
 def visible_images(soup):
     for img in soup.find_all("img"):
-        if img.find_parent(list(DISCARD)) is not None:
+        if img.find_parent(list(DISCARD)) is not None or image_tex(img) or img.find_parent(attrs={"data-tex": True}):
             continue
         if not image_urls(img) and re.fullmatch(r"data:image/svg\+xml;utf8,<svg[^>]*></svg>", img.get("src", "")):
             continue
@@ -131,17 +142,45 @@ def canonical(value):
     return (("answer-" if answer else "article-") + (answer or column)[1], "https://" + parts.hostname + path)
 
 
+def restore_table_formulas(soup, origin):
+    identity = canonical(origin)
+    if not identity or not (expressions := TABLE_FORMULAS.get(identity[0])):
+        return
+    pattern = re.compile("(" + "|".join(map(re.escape, expressions)) + ")")
+    for cell in soup.select("td"):
+        for text in cell.find_all(string=pattern):
+            if text.find_parent(["code", "pre", "math"]) or text.find_parent(attrs={"data-tex": True}):
+                continue
+            for i, part in enumerate(pattern.split(text)):
+                if i % 2:
+                    formula = soup.new_tag("span", attrs={"data-tex": part})
+                    formula.string = part
+                    text.insert_before(formula)
+                elif part:
+                    text.insert_before(part)
+            text.extract()
+
+
 def clean_body(soup, assets, origin):
     for node in soup.find_all(string=lambda text: isinstance(text, Comment)):
         node.extract()
-    for expression in soup.select(".ztext-math[data-tex]"):
-        native = expression.find("math")
-        expression.replace_with(native.extract() if native else expression["data-tex"])
     for node in list(soup.find_all()):
         if not node.name:
             continue
         name, attrs = node.name.lower(), node.attrs
         if name in DISCARD:
+            node.decompose()
+            continue
+        tex = image_tex(node) if name == "img" else attrs.get("data-tex")
+        if name in ("img", "span") and tex and tex.strip():
+            # Keep the exact boundary between an equation and the surrounding Chinese prose.
+            # A populated MathJax capture used its MathML text for saved reading offsets.
+            native = node.find("math")
+            formula = soup.new_tag("span", attrs={"data-tex": tex})
+            if attrs.get("data-eeimg") == "2" or attrs.get("data-display") == "block" or (native and native.get("display") == "block"):
+                formula["data-display"] = "block"
+            formula.string = native.get_text() if native else tex
+            node.replace_with(formula)
             node.decompose()
             continue
         if name == "h1":
@@ -179,6 +218,7 @@ def clean_body(soup, assets, origin):
             node["xmlns"] = "http://www.w3.org/1998/Math/MathML"
             if attrs.get("display") == "block":
                 node["display"] = "block"
+    restore_table_formulas(soup, origin)
     # The reader paginates top-level blocks. Keep adjacent inline content together.
     para = None
     for child in list(soup.contents):
@@ -206,7 +246,7 @@ def import_feed(source, root, cache_only, limit):
         paywall = item.get("paywall") or item.get("previewOnly") or re.search(
             r"购买后可查看完整内容|开通会员(继续|即可)阅读|购买后(即可|继续)阅读", text[-70:])
         video_only = soup.find("video") and len(text) < 80 and not soup.select_one("figure img")
-        if paywall or video_only or not (text or images):
+        if paywall or video_only or not (text or images or soup.select_one("[data-tex],img.ee_img[alt],math")):
             excluded.append({"url": identity[1], "reason": "paywall" if paywall else "video-only" if video_only else "empty"})
             continue
         for img in images:

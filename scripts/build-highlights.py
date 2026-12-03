@@ -39,7 +39,7 @@ EXTRACT = r"""() => {
     let heading = '';
     function prose(node) {
         if (node.nodeType === Node.TEXT_NODE) return node.data;
-        if (node.matches('math, code, pre, img, .transcription-gap')) return '\uFFFC';
+        if (node.matches('math, [data-formula], code, pre, img, .transcription-gap')) return '\uFFFC';
         return Array.from(node.childNodes, prose).join('');
     }
     for (const node of article.querySelectorAll(':scope > h2, :scope > p, :scope > ul > li, :scope > ol > li')) {

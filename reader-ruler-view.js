@@ -6,7 +6,7 @@
   const contextHighlight = 'ks-word-context';
   const keyHighlight = 'ks-word-key';
   const prose = 'p,li,blockquote';
-  const excluded = 'figure,table,pre,code,math,svg,.equation,.formula,.katex,mjx-container';
+  const excluded = 'figure,table,pre,code,math,svg,[data-formula],.equation,.formula,.katex,mjx-container';
 
   // The offline index uses UTF-16 offsets into the original block. Reject stale
   // annotations if an article was edited or a locally supplied block replaced it.

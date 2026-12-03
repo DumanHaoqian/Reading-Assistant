@@ -28,12 +28,12 @@ EXTRACT_WORD_BLOCKS = r"""() => {
         for (let node; (node = walker.nextNode());) {
             const p = node.parentElement, s = node.data;
             const next = p.closest('p,li,figcaption,h1,h2,h3,h4,h5,h6,blockquote') || el;
-            if (p.closest('table,pre,svg,script,style,.equation,.formula,.katex-display') ||
+            if (p.closest('table,pre,svg,script,style,.equation,.formula,.katex-display,[data-formula][data-display="block"],math[display="block"]') ||
                 (p.closest('figure') && !p.closest('figcaption'))) {
                 if (run) flush();
             } else {
                 if (next !== group) { if (run) flush(); group = next; start = offset; }
-                const literal = p.closest('math,code,.katex,mjx-container') ||
+                const literal = p.closest('math,[data-formula],code,.katex,mjx-container') ||
                     (p.closest('a') && /^https?:\/\//i.test(p.closest('a').textContent.trim()));
                 run += literal ? s.replace(/[^\s]/g,'x') : s;
                 mask += p.closest('a,code,math,.katex,mjx-container,.transcription-gap,[data-formula]') ? '\uFFFC'.repeat(s.length) : s;

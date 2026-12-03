@@ -1,0 +1,25 @@
+/* STIX Two Math provides the OpenType MATH table used for fractions, radicals and limits. */
+@font-face {
+  font-family: "Kanshan Math";
+  src: url("STIXTwoMath-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+
+#article-body math, .inline-body math, .ks-body math {
+  font-family: "Kanshan Math", "Cambria Math", math;
+}
+
+ks-math {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  vertical-align: middle;
+  line-height: normal;
+  break-inside: avoid;
+  text-indent: 0;
+}
+
+ks-math[data-display="block"] {
+  display: block;
+  margin-block: .45em;
+}

@@ -63,7 +63,9 @@
   const probe = get('.ks-probe');
   const compact = matchMedia('(max-width:700px)');
   const step = () => compact.matches ? 1 : 2;
-  const protectedContent = 'img,svg,math,video,iframe,canvas,table,pre,code,figure,.katex,mjx-container,[data-formula]';
+  const mediaContent = 'img,svg,video,iframe,canvas,table,pre,code,figure,.katex,mjx-container';
+  const mathContent = 'math,[data-formula]';
+  const protectedContent = mediaContent + ',' + mathContent;
   const fontPreference = 'kanshan.reader.font-size';
   const minFontSize = 12, maxFontSize = 28, defaultFontSize = 16;
   let source, blocks = [], pages = [], first = 0, frame = 0, fontSize = defaultFontSize;
@@ -173,14 +175,14 @@
       }
       for (const node of block.nodes) {
         const parent=node.parentElement;
-        const excluded=parent.closest('table,pre,svg,script,style,.equation,.formula,.katex-display');
+        const excluded=parent.closest('table,pre,svg,script,style,.equation,.formula,.katex-display,[data-formula][data-display="block"],math[display="block"]');
         const group=parent.closest('p,li,figcaption,h1,h2,h3,h4,h5,h6,blockquote') || block.node;
         if (excluded || (parent.closest('figure') && !parent.closest('figcaption'))) {
           if (run) finishRun();
         } else {
           if (group!==lastGroup) {if (run) finishRun();runStart=offset;lastGroup=group}
           // Protect punctuation inside inline formulae and URLs while preserving UTF-16 offsets.
-          const literal=parent.closest('math,code,.katex,mjx-container') ||
+          const literal=parent.closest('math,[data-formula],code,.katex,mjx-container') ||
             (parent.closest('a') && /^https?:\/\//i.test(parent.closest('a').textContent.trim()));
           run+=literal ? node.data.replace(/[^\s]/g,'x') : node.data;
         }
@@ -308,6 +310,14 @@
     else {
       clone = block.node.cloneNode(false);
       const range=textRange(block.nodes,piece.start,piece.end);
+      // A text endpoint inside the next formula, even at offset zero, would
+      // clone an empty host that displays that entire formula a second time.
+      for (const atom of block.formulas) {
+        if (piece.start === atom.start) range.setStartBefore(atom.node);
+        if (piece.start === atom.end) range.setStartAfter(atom.node);
+        if (piece.end === atom.start) range.setEndBefore(atom.node);
+        if (piece.end === atom.end) range.setEndAfter(atom.node);
+      }
       let content=range.cloneContents();
       // cloneContents omits its common ancestor, which can itself be a semantic mark or a link.
       let common=range.commonAncestorContainer;
@@ -459,23 +469,31 @@
         let lo=start+1, hi=block.length-1, best=start;
         while (lo<=hi) {
           const mid=Math.floor((lo+hi)/2);
-          if (fits({block:index,start,end:mid})) {best=mid;lo=mid+1}
+          const formula=block.formulas.find(f=>f.start<mid && mid<f.end);
+          const end=formula ? formula.start : mid;
+          if (end===start || fits({block:index,start,end})) {best=end;lo=mid+1}
           else hi=mid-1;
         }
         if (best>start && /[\uD800-\uDBFF]/.test(block.text[best-1])) best--;
         // Keep an English word together when a bilingual paragraph crosses a page.
         const wordChar = /[\p{Script=Latin}\d]/u;
-        if (best > start && wordChar.test(block.text.charAt(best))) {
+        if (best > start && wordChar.test(block.text.charAt(best)) &&
+          !block.formulas.some(f=>f.start===best || f.end===best)) {
           let boundary = best;
-          while (boundary > start && wordChar.test(block.text.charAt(boundary - 1))) boundary--;
+          const lastFormula = block.formulas.findLast(f=>f.end<=best);
+          const wordStart = Math.max(start, lastFormula?.end ?? 0);
+          while (boundary > wordStart && wordChar.test(block.text.charAt(boundary - 1))) boundary--;
           if (boundary > start || page.length) best = boundary;
         }
         if (best===start) {
           if (page.length) {flush();continue}
-          page.push(whole);flush();break;
+          const oversizedFormula=block.formulas.find(f=>f.start===start);
+          if (!oversizedFormula) {page.push(whole);flush();break}
+          best=oversizedFormula.end;
         }
         page.push({block:index,start,end:best});
         flush();start=best;
+        if (start===block.length) break;
       }
     }
     flush();
@@ -542,9 +560,14 @@
       !el.hidden && !el.matches('script,style,template,button') && el.getClientRects().length
     ).map(node => {
       const text=node.textContent || '';
-      return {node,text,length:text.length,nodes:textNodes(node),
-        splittable:text.length>1 && node.matches('p,blockquote,div,section')
-          && !node.matches('.formula,.katex-display') && !node.querySelector(protectedContent+',h1,h2,h3,h4')};
+      const splittable=text.length>1 && node.matches('p,blockquote,div,section')
+        && !node.matches('.equation,.formula,.katex-display') && !node.querySelector(mediaContent+',h1,h2,h3,h4');
+      const formulas=splittable ? [...node.querySelectorAll(mathContent)].map(formula=>{
+        const start=offsetWithin(node,formula,0);
+        return {node:formula,start,end:start+formula.textContent.length};
+      }) : [];
+      return {node,text,length:text.length,nodes:textNodes(node),formulas,
+        splittable:splittable && formulas.every(f=>f.end>f.start)};
     });
     if (!blocks.length) return;
     buildContents();
@@ -652,6 +675,9 @@
       event.preventDefault();updateFont(fontSize+(larger?1:-1));return;
     }
     if (event.shiftKey) return;
+    const formulaScroller = event.target.closest('[data-formula],.equation');
+    if (formulaScroller && formulaScroller.scrollWidth > formulaScroller.clientWidth + 1 &&
+      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
     if (following && (event.key==='ArrowUp' || event.key==='ArrowDown')) {
       event.preventDefault();moveSentence(event.key==='ArrowUp'?-1:1);return;
     }
@@ -673,7 +699,7 @@
     const point={block:Number(el.dataset.ksBlock),offset:base+offset};
     if (following) {
       const index=sentenceAt(point);
-      if (index<0 || event.target.closest('img,svg,math,mjx-container,.katex,canvas,video,iframe,table,pre')) return;
+      if (index<0 || event.target.closest('img,svg,math,[data-formula],mjx-container,.katex,canvas,video,iframe,table,pre')) return;
       currentSentence=index;
     }
     anchor=point;
@@ -683,7 +709,7 @@
   let gesture;
   spread.addEventListener('touchstart',e=>{
     if (e.target.closest('.ks-ruler-handle')) {gesture=null;return}
-    const scroller=e.target.closest('pre,table,.equation,.formula,.katex-display');
+    const scroller=e.target.closest('pre,table,.equation,.formula,.katex-display,[data-formula]');
     gesture=e.touches.length===1 && !(scroller && scroller.scrollWidth>scroller.clientWidth+1)
       ? [e.touches[0].clientX,e.touches[0].clientY] : null;
   },{passive:true});

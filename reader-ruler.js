@@ -207,7 +207,7 @@
       const hit = caretAt(x, Math.min(box.bottom - 1, Math.max(box.top + 1, event.clientY)));
       const target = hit?.[0].parentElement;
       const piece = target?.closest('.ks-body > [data-ks-block]');
-      if (!piece || !spread.contains(piece) || target.closest('a,code,math,.equation,.formula,.katex,mjx-container,table,pre')) return;
+      if (!piece || !spread.contains(piece) || target.closest('a,code,math,[data-formula],.equation,.formula,.katex,mjx-container,table,pre')) return;
       const offset = Math.min(offsetWithin(piece, ...hit), piece.textContent.length - 1);
       const point = { block: Number(piece.dataset.ksBlock), offset: Number(piece.dataset.ksOffset) + offset };
       const index = sentenceAt(point);
