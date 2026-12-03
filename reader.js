@@ -2,7 +2,7 @@
   'use strict';
 
   const reader = document.createElement('dialog');
-  reader.className = 'ks-reader ks-marked';
+  reader.className = 'ks-reader';
   reader.setAttribute('aria-label', '看山陪读双页阅读器');
   reader.setAttribute('aria-describedby', 'ks-article-title');
   const icon = d => `<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="${d}"/></svg>`;
@@ -30,8 +30,7 @@
         <input class="ks-progress-slider" type="range" min="1" max="1" value="1"
           aria-label="阅读进度" title="拖动跳页，也可以用左右方向键微调" disabled>
       </div>
-      <div class="ks-modes" role="group" aria-label="阅读标记">
-        <button class="ks-mark" aria-pressed="true">${icon('m5 15 9-10 5 5-9 10-5-5Zm0 0-2 6 7-1M11 8l5 5')}<span>重点</span></button>
+      <div class="ks-modes" role="group" aria-label="跟读工具">
         <button class="ks-follow" aria-label="跟读" aria-pressed="false" title="点选当前句，用上下键逐句移动">${icon('M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M7 12h10')}跟读</button>
         <span class="ks-sentence-nav" role="group" aria-label="逐句移动" hidden>
           <button class="ks-sentence-prev" aria-label="上一句" aria-keyshortcuts="ArrowUp" title="上一句（↑）">${icon('M12 20V4 M5 11 L12 4 L19 11')}</button>
@@ -45,6 +44,7 @@
     </footer>
     <div class="ks-body ks-probe" aria-hidden="true"></div>`;
   document.body.append(reader);
+  window.ReaderStyleControls.mount(reader);
   const get = selector => reader.querySelector(selector);
   const spread = get('.ks-spread');
   const progressSlider = get('.ks-progress-slider');
@@ -69,6 +69,7 @@
   const fontPreference = 'kanshan.reader.font-size';
   const minFontSize = 12, maxFontSize = 28, defaultFontSize = 16;
   let source, blocks = [], pages = [], first = 0, frame = 0, fontSize = defaultFontSize;
+  let bookBlocks = [], annotationKey = '';
   let anchor = { block: 0, offset: 0 };
   let previousOverflow, previousFocus;
   let sentences = [], currentSentence = -1, following = false;
@@ -303,8 +304,37 @@
     }
     rememberPin();
   }
+  function indexBlock(node) {
+    const text = node.textContent;
+    const canSplit = text.length > 1 && node.matches('p,blockquote,div,section')
+      && !node.matches('.equation,.formula,.katex-display') && !node.querySelector(mediaContent + ',h1,h2,h3,h4');
+    const formulas = canSplit ? [...node.querySelectorAll(mathContent)].map(atom => {
+      const start = offsetWithin(node, atom, 0);
+      return {node: atom, start, end: start + atom.textContent.length};
+    }) : [];
+    return {node, nodes: textNodes(node), text, length: text.length, formulas,
+      splittable: canSplit && formulas.every(atom => atom.end > atom.start)};
+  }
+
+  // Paginate the annotated type at its real size. Bookmarks and sentence indices
+  // keep using offsets in the original blocks for both reading layouts.
+  function prepareBookBlocks() {
+    const prefs = window.ReaderStyleControls.get();
+    const key = prefs.mode === 'paper' ? [prefs.mode, prefs.bold, prefs.zh, prefs.en, prefs.color].join(':') : prefs.mode;
+    if (annotationKey === key) return;
+    const weights = window.READING_WORD_WEIGHTS?.[source.dataset.sampleId];
+    const enabled = prefs.mode === 'ink' || (prefs.mode === 'paper' && (prefs.bold || prefs.color));
+    bookBlocks = enabled ? blocks.map((block, index) => {
+      const node = block.node.cloneNode(true);
+      window.ReadingPageStyles.apply(node, prefs, weights?.[index]);
+      return indexBlock(node);
+    }) : blocks;
+    annotationKey = key;
+    document.documentElement.classList.toggle('ks-source-marked', enabled);
+  }
+
   function makeFragment(piece, display) {
-    const block = blocks[piece.block];
+    const block = bookBlocks[piece.block];
     let clone;
     if (piece.start === 0 && piece.end === block.length) clone = block.node.cloneNode(true);
     else {
@@ -435,6 +465,7 @@
   function paginate() {
     frame = 0;
     if (!reader.open || !blocks.length) return;
+    prepareBookBlocks();
     // Match the actual page box, including its scrollbar gutter and fractional CSS pixels.
     const box = getComputedStyle(pageBody);
     probe.style.width = box.width;
@@ -448,19 +479,19 @@
       if (page.length) result.push(page);
       page = []; probe.replaceChildren();
     }
-    function fits(piece) {
+    function fits(piece, keep = false) {
       const el = makeFragment(piece,false);
       probe.append(el);
       const fitsHere = probe.scrollHeight <= height;
-      el.remove();
+      if (!keep || !fitsHere) el.remove();
       return fitsHere;
     }
     for (let index=0; index<blocks.length; index++) {
-      const block = blocks[index];
+      const block = bookBlocks[index];
       let start = 0;
       for (;;) {
         const whole = {block:index,start,end:block.length};
-        if (fits(whole)) {page.push(whole);probe.append(makeFragment(whole,false));break}
+        if (fits(whole, true)) { page.push(whole); break; }
         if (!block.splittable) {
           if (page.length) {flush();continue}
           // Oversize figures, formulae and tables stay intact. This page can scroll.
@@ -501,6 +532,14 @@
     paint();
   }
   function queueLayout() {if (reader.open && !frame) frame=requestAnimationFrame(paginate)}
+  document.addEventListener('readerstylechange', event => {
+    const {mode, bold, color, scale, emphasis, zh, en, previous} = event.detail;
+    // Paper tone and underline colour do not change line breaks.
+    if (!previous || mode !== previous.mode ||
+        (mode === 'ink' && emphasis !== previous.emphasis) ||
+        (mode === 'paper' && (bold !== previous.bold || color !== previous.color ||
+          scale !== previous.scale || zh !== previous.zh || en !== previous.en))) queueLayout();
+  });
   function savedFontSize() {
     try {
       const value = Number(localStorage.getItem(fontPreference));
@@ -558,31 +597,15 @@
     if (!source || reader.open) return;
     blocks = [...source.children].filter(el =>
       !el.hidden && !el.matches('script,style,template,button') && el.getClientRects().length
-    ).map(node => {
-      const text=node.textContent || '';
-      const splittable=text.length>1 && node.matches('p,blockquote,div,section')
-        && !node.matches('.equation,.formula,.katex-display') && !node.querySelector(mediaContent+',h1,h2,h3,h4');
-      const formulas=splittable ? [...node.querySelectorAll(mathContent)].map(formula=>{
-        const start=offsetWithin(node,formula,0);
-        return {node:formula,start,end:start+formula.textContent.length};
-      }) : [];
-      return {node,text,length:text.length,nodes:textNodes(node),formulas,
-        splittable:splittable && formulas.every(f=>f.end>f.start)};
-    });
+    ).map(indexBlock);
     if (!blocks.length) return;
+    annotationKey = '';
     buildContents();
     sentences=indexSentences();
     ruler.open(pinKey(), blocks, sentences, window.READING_WORD_WEIGHTS?.[source.dataset.sampleId]);
     anchor=resumePin() || currentSourceAnchor();
     currentSentence=sentenceAt(anchor);
     get('.ks-follow').disabled=!sentences.length || !window.CSS?.highlights || !window.Highlight;
-    const mark = get('.ks-mark');
-    mark.disabled = !source.querySelector('mark[data-ks-key]');
-    mark.querySelector('span').textContent = mark.disabled ? '无重点' : '重点';
-    mark.title = mark.disabled ? '本文未提取到重点' : '标出与文章主题相关的原句或短语';
-    const marked = !mark.disabled && reader.classList.contains('ks-marked');
-    mark.setAttribute('aria-pressed', String(marked));
-    document.documentElement.classList.toggle('ks-source-marked',marked);
     const title = document.getElementById('question-title')?.textContent.trim() || '知乎回答';
     const author = document.querySelector('[data-reader-author]')?.textContent.trim() || '';
     for (const label of reader.querySelectorAll('.ks-title, .ks-running-title')) {
@@ -596,6 +619,7 @@
     previousOverflow=document.documentElement.style.overflow;
     visibleSpread = { signature: '', text: '' };
     reader.showModal();document.documentElement.style.overflow='hidden';
+    reader.querySelector('.ks-style-switch [aria-pressed="true"]').focus({preventScroll: true});
     paginate();
     if (following) {chooseVisibleSentence();renderFollow()}
     companionActive = true;
@@ -639,11 +663,6 @@
   },{passive:true});
   get('.ks-prev').onclick=()=>turn(-1);get('.ks-next').onclick=()=>turn(1);
   get('.ks-smaller').onclick=()=>updateFont(fontSize-1);get('.ks-larger').onclick=()=>updateFont(fontSize+1);
-  get('.ks-mark').onclick=()=>{
-    const marked=reader.classList.toggle('ks-marked');
-    get('.ks-mark').setAttribute('aria-pressed',String(marked));
-    document.documentElement.classList.toggle('ks-source-marked',marked);
-  };
   get('.ks-follow').onclick=()=>{
     following=!following;
     reader.classList.toggle('ks-following',following);

@@ -235,5 +235,5 @@
     }
     return { render, clear };
   }
-  window.KanshanRulerView = { create };
+  window.KanshanRulerView = { create, checkedWeights };
 })();

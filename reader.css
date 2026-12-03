@@ -217,7 +217,7 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
 .ks-reader .ks-body a:hover { text-decoration: underline; }
 .ks-reader .ks-probe { position: fixed; top: 0; left: -100000px; visibility: hidden; pointer-events: none; }
 #article-body mark[data-ks-key], .ks-reader .ks-body mark[data-ks-key] { color: inherit; background: transparent; padding: 0; }
-.ks-source-marked #article-body mark[data-ks-key], .ks-reader.ks-marked .ks-body mark[data-ks-key] {
+.ks-source-marked #article-body mark[data-ks-key] {
   background: #dfebf8;
   border-radius: 2px;
   text-decoration: underline;
@@ -352,7 +352,6 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
 }
 .ks-reader .ks-modes > button { min-height: 36px; padding: 0 10px; font-weight: 500; }
 .ks-reader .ks-modes > button[aria-pressed="true"] { font-weight: 650; box-shadow: inset 0 -2px currentColor; }
-.ks-reader .ks-mark[aria-pressed="true"], .ks-reader .ks-mark[aria-pressed="true"]:hover { color: #204f89; background: #dbe9fa; }
 .ks-reader .ks-follow[aria-pressed="true"], .ks-reader .ks-follow[aria-pressed="true"]:hover { color: #684e16; background: #f7ebc8; }
 .ks-sentence-nav { gap: 2px; border-left: 1px solid #d4dfec; padding-left: 3px; }
 .ks-reader .ks-sentence-nav button { width: 40px; min-height: 40px; }

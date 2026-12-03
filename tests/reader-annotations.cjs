@@ -61,7 +61,7 @@ for (const sample of ['d-opsd', 'su-yang', 'atr', 'lu-xun']) {
       assert.deepEqual(audit.broken, []);
       await page.locator('#open-reader').click();
       assert.equal(await page.locator('.ks-follow').getAttribute('aria-pressed'), 'false');
-      assert.equal(await page.locator('.ks-mark').getAttribute('aria-pressed'), 'true');
+      assert.equal(await page.getByRole('button', {name: '彩字批注', exact: true}).getAttribute('aria-pressed'), 'true');
 
       // Rebuild the entire book, tracking each marked UTF-16 interval across page breaks.
       const errors = await page.evaluate(() => {
@@ -192,7 +192,8 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
     const page = await load(context, 'lu-xun');
     await page.locator('#open-reader').click();
     const follow = page.locator('.ks-follow');
-    const mark = page.locator('.ks-mark');
+    const ink = page.getByRole('button', {name: '彩字批注', exact: true});
+    const plain = page.getByRole('button', {name: '原文', exact: true});
     const counter = page.locator('.ks-counter');
     const first = await counter.innerText();
     assert.equal(await activeSentence(page), '');
@@ -214,21 +215,19 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
     await page.keyboard.press('ArrowUp');
     assert.equal(await activeSentence(page), selected);
 
-    const visibleMark = page.locator('.ks-leaf:visible mark[data-ks-key]').first();
-    const appearance = () => visibleMark.evaluate(el => {
-      const css = getComputedStyle(el);
-      return [css.backgroundColor, css.backgroundImage, css.color, css.fontWeight, css.textDecorationLine];
-    });
-    const enabled = await appearance();
-    await mark.click();
-    assert.equal(await mark.getAttribute('aria-pressed'), 'false');
-    assert.notDeepEqual(await appearance(), enabled);
+    const annotations = page.locator('.ks-leaf:visible .rps-phrase');
+    assert.ok(await annotations.count());
+    await plain.click();
+    await layoutSettled(page);
+    assert.equal(await plain.getAttribute('aria-pressed'), 'true');
+    assert.equal(await annotations.count(), 0);
     assert.equal(await activeSentence(page), selected);
     await follow.click();
     assert.equal(await activeSentence(page), '');
-    assert.equal(await mark.getAttribute('aria-pressed'), 'false');
-    await mark.click();
-    assert.deepEqual(await appearance(), enabled);
+    assert.equal(await plain.getAttribute('aria-pressed'), 'true');
+    await ink.click();
+    await layoutSettled(page);
+    assert.ok(await annotations.count());
     assert.equal(await activeSentence(page), '');
     await follow.click();
     assert.equal(await activeSentence(page), selected);
