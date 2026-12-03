@@ -35,12 +35,13 @@
   .ks-pet[data-direction="left"] { --ks-turn-x: -8%; }
   [data-action="blow"] .ks-fox-body { animation: ks-soft-blow .85s ease-in-out; }
   [data-action="hop"] .ks-fox-motion { animation: ks-happy-hop .64s ease-in-out; }
-  [data-dragging] .ks-fox-motion { transform: translateY(-2%); }
-  [data-dragging] .ks-fox-body {
-    transform: rotate(calc(-.7 * var(--ks-carry-tilt, 0deg)));
-    transition: transform .14s ease-out;
+  [data-dragging] .ks-fox-motion {
+    transform: translateY(-2%);
+    animation: ks-pick-up .26s cubic-bezier(.25,.7,.35,1) both;
   }
-  [data-landing] .ks-fox-motion { animation: ks-set-down .42s ease-out; }
+  /* pet-position.js springs the tilt every frame, during and after a carry. */
+  [data-swinging] .ks-fox-body { transform: rotate(calc(-.7 * var(--ks-carry-tilt, 0deg))); }
+  [data-landing] .ks-fox-motion { animation: ks-set-down .48s cubic-bezier(.3,.6,.4,1); }
 }
 @keyframes ks-take-up-book {
   from { opacity: 0; transform: translateY(3px) rotate(1.8deg); }
@@ -52,8 +53,16 @@
   44% { transform: translate(var(--ks-turn-x), -5%) rotate(-3deg); }
   74% { transform: scale(1.025, .96); }
 }
+/* Lifting stretches him slightly before he hangs at carrying height. */
+@keyframes ks-pick-up {
+  0% { transform: none; }
+  45% { transform: translateY(-3%) scale(.975, 1.035); }
+  100% { transform: translateY(-2%); }
+}
+/* --ks-land scales the squash with how fast he was let go (0.55 gentle to 1.5 flicked). */
 @keyframes ks-set-down {
   0% { transform: translateY(-2%); }
-  35% { transform: scale(1.035, .94); }
-  70% { transform: scale(.99, 1.015); }
+  30% { transform: scale(calc(1 + .035 * var(--ks-land, 1)), calc(1 - .06 * var(--ks-land, 1))); }
+  62% { transform: scale(calc(1 - .01 * var(--ks-land, 1)), calc(1 + .018 * var(--ks-land, 1))); }
+  100% { transform: none; }
 }

@@ -23,6 +23,64 @@
     return null;
   }
 
+  // Kanshan is held around the middle, so his head lags the hand's sideways
+  // speed. When the hand slows or lets go he swings back past upright and settles.
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  function carrySwing(host) {
+    const omega = 2 * Math.PI * 1.7, damping = .32, fresh = 90;
+    let angle = 0, speed = 0, target = 0, frame = 0, lastFrame = 0, last = null, vx = 0, vy = 0;
+    function write() {
+      if (!frame) {
+        host.style.removeProperty('--ks-carry-tilt');
+        delete host.dataset.swinging;
+        return;
+      }
+      // The sprite is flipped as a whole, which would also flip the lean.
+      const facing = document.documentElement.hasAttribute('data-ks-pet-mirrored') ? -1 : 1;
+      host.dataset.swinging = 'true';
+      host.style.setProperty('--ks-carry-tilt', (facing * angle).toFixed(2) + 'deg');
+    }
+    function step(now) {
+      const dt = Math.min(.032, Math.max(0, now - lastFrame) / 1000);
+      lastFrame = now;
+      const holding = last && now - last.t < fresh;
+      const goal = holding ? target : 0;
+      speed += (-omega * omega * (angle - goal) - 2 * damping * omega * speed) * dt;
+      angle += speed * dt;
+      if (!last && Math.abs(angle) < .05 && Math.abs(speed) < .5) {
+        angle = speed = frame = 0;
+      } else frame = requestAnimationFrame(step);
+      write();
+    }
+    function wake() {
+      if (frame || reduceMotion.matches) return;
+      lastFrame = performance.now();
+      frame = requestAnimationFrame(step);
+    }
+    return {
+      grab(x, y, t) { last = { x, y, t }; vx = vy = 0; },
+      follow(x, y, t) {
+        if (last && t > last.t) {
+          const dt = t - last.t, blend = Math.min(1, dt / 50);
+          vx += ((x - last.x) / dt - vx) * blend;
+          vy += ((y - last.y) / dt - vy) * blend;
+        }
+        last = { x, y, t };
+        target = clamp(9 * vx, -14, 14);
+        wake();
+      },
+      // Returns the hand's speed in px/ms at the moment of release.
+      release() {
+        const moving = last && performance.now() - last.t < fresh;
+        const momentum = moving ? Math.hypot(vx, Math.max(0, vy)) : 0;
+        last = null;
+        target = vx = vy = 0;
+        if (angle || speed) wake();
+        return momentum;
+      },
+    };
+  }
+
   function attach({ source, pet, button, onMove, onDragStart }) {
     let activatedTouch = null;
     document.addEventListener('pointerdown', () => { activatedTouch = null; }, true);
@@ -52,7 +110,8 @@
       handle.setAttribute('aria-keyshortcuts', Object.keys(arrows).map(k => (inReader ? 'Alt+' : '') + k).join(' '));
       const panel = host.querySelector('.ks-pet-panel');
       const bubble = host.querySelector('.ks-pet-bubble');
-      let saved = readPosition(key), gesture = null, suppressClick = false, landingTimer, tiltTimer;
+      let saved = readPosition(key), gesture = null, suppressClick = false, landingTimer;
+      const swing = carrySwing(host);
 
       function bounds() {
         const view = viewport();
@@ -121,14 +180,16 @@
         gesture = null;
         if (handle.hasPointerCapture(ended.id)) handle.releasePointerCapture(ended.id);
         delete host.dataset.dragging;
-        clearTimeout(tiltTimer);
-        host.style.removeProperty('--ks-carry-tilt');
+        // Let the body swing back under its own momentum instead of snapping upright.
+        const release = swing.release();
         if (!ended.moved) return;
         suppressClick = true;
         if (commit) {
           persist(ended.position);
+          // A gentle placement settles softly; a flicked drop squashes further.
+          host.style.setProperty('--ks-land', clamp(.55 + .45 * release, .55, 1.5).toFixed(2));
           host.dataset.landing = 'true';
-          landingTimer = setTimeout(() => delete host.dataset.landing, 450);
+          landingTimer = setTimeout(() => delete host.dataset.landing, 520);
         } else restore();
       }
 
@@ -140,6 +201,7 @@
         gesture = { id: event.pointerId, x: event.clientX, y: event.clientY,
           grabX: event.clientX - box.left, grabY: event.clientY - box.top, moved: false };
         suppressClick = false;
+        swing.grab(event.clientX, event.clientY, event.timeStamp);
         clearTimeout(landingTimer);
         delete host.dataset.landing;
         handle.setPointerCapture(event.pointerId);
@@ -154,12 +216,7 @@
           host.dataset.dragging = 'true';
           onDragStart?.(host);
         }
-        if (dx || dy) {
-          const tilt = 8 * dx / Math.hypot(dx, dy);
-          host.style.setProperty('--ks-carry-tilt', tilt.toFixed(1) + 'deg');
-          clearTimeout(tiltTimer);
-          tiltTimer = setTimeout(() => host.style.setProperty('--ks-carry-tilt', '0deg'), 125);
-        }
+        swing.follow(event.clientX, event.clientY, event.timeStamp);
         moveToPointer(event.clientX, event.clientY);
       });
       handle.addEventListener('pointerup', event => {

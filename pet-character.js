@@ -22,6 +22,7 @@
   }
   const { size, columns, fps, clips } = art;
   const frameTime = 1000 / fps;
+  const blendTime = 4 * frameTime;
 
   // The body, near eye and occasional far eye all come from the same official frame.
   function makeFace(host, id) {
@@ -50,6 +51,10 @@
             <g class="ks-fox-anchor"><g id="${id}-art">
               <image class="ks-fox-image" width="${size}" height="${size}" href="${window.KanshanAppearance.poster}" preserveAspectRatio="none"/>
               <image class="ks-fox-garment" display="none" preserveAspectRatio="none"/>
+              <g class="ks-fox-ghost" display="none">
+                <image class="ks-fox-ghost-image" preserveAspectRatio="none"/>
+                <image class="ks-fox-ghost-garment" preserveAspectRatio="none"/>
+              </g>
             </g></g>
           </g>
         </g>
@@ -64,6 +69,8 @@
       host, svg, head: svg.querySelector('.ks-fox-head'), anchor: svg.querySelector('.ks-fox-anchor'),
       book: window.KanshanBook.bind(svg),
       image: svg.querySelector('.ks-fox-image'), garment: svg.querySelector('.ks-fox-garment'),
+      ghost: svg.querySelector('.ks-fox-ghost'),
+      ghostLayers: [svg.querySelector('.ks-fox-ghost-image'), svg.querySelector('.ks-fox-ghost-garment')],
       eyesImage: svg.querySelector('#' + id + '-eyes'),
       eyes: Array.from(svg.querySelectorAll('.ks-fox-eye'), (socket, side) => ({
         socket, box: socket.querySelector('.ks-fox-sclera'), pupil: socket.querySelector('.ks-fox-pupil'),
@@ -166,9 +173,35 @@
     function updateGaze() {
       if (!gazeFrame && !document.hidden) gazeFrame = requestAnimationFrame(updateEyes);
     }
+    // Official clips each begin from their own pose, so a cut from the middle of
+    // one clip into the first frame of another visibly jumps. Hold the outgoing
+    // frame above the incoming one and dissolve it over a few sprite frames.
+    // The held book pins the lower body to frame zero, so it has its own take-up motion.
+    function crossfade(item, next) {
+      const { ghost, ghostLayers } = item;
+      ghost.getAnimations().forEach(animation => animation.cancel());
+      const opensBook = next === 'idle' && item.host.dataset.pose === 'read' && !item.host.hasAttribute('data-dragging');
+      if (!item.svg.dataset.clip || item.svg.dataset.frame === undefined || reduceMotion.matches ||
+          item.svg.hasAttribute('data-book-open') || opensBook) {
+        ghost.setAttribute('display', 'none');
+        return;
+      }
+      [item.image, item.garment].forEach((layer, i) => {
+        const copy = ghostLayers[i];
+        for (const name of ['href', 'width', 'height', 'x', 'y', 'display']) {
+          const value = layer.getAttribute(name);
+          if (value === null) copy.removeAttribute(name);
+          else copy.setAttribute(name, value);
+        }
+      });
+      ghost.removeAttribute('display');
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: blendTime, easing: 'cubic-bezier(.4,0,.6,1)' })
+        .finished.then(() => ghost.setAttribute('display', 'none'), () => {});
+    }
     function render(clip, name, index) {
       const cols = columns;
       if (face.svg.dataset.clip !== name) {
+        crossfade(face, name);
         for (const layer of [face.image, face.garment]) {
           layer.setAttribute('width', cols * size);
           layer.setAttribute('height', Math.ceil(clip.frames.length / cols) * size);
