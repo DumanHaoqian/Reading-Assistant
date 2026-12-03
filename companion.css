@@ -125,7 +125,6 @@
 .ks-pet-question { margin: 6px 7px; color: #233b59; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
 .ks-pet-checkin-hint { margin: 8px 7px 12px; color: #52677c; }
 .ks-reader .ks-pet-recall .ks-pet-checkin-done { min-height: 44px; justify-content: center; color: #234e87; background: #e6effa; }
-.ks-pet-panel .ks-pet-preview { color: #4d617b; }
 .ks-reader .ks-pet-customize { border-top: 1px solid #d6e1ed; border-radius: 0; margin-top: 4px; }
 .ks-pet-customize span { font-size: 20px; }
 .ks-pet-look {
@@ -197,8 +196,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ks-pet[data-quiet="false"] .ks-pet-bubble:not([hidden]) { animation: ks-pet-inflate 1.1s ease-out both; }
-  .ks-pet[data-quiet="false"] .ks-pet-pop:not([hidden]) { animation: ks-pet-pop .48s ease-out both; }
+  .ks-pet .ks-pet-bubble:not([hidden]) { animation: ks-pet-inflate 1.1s ease-out both; }
+  .ks-pet .ks-pet-pop:not([hidden]) { animation: ks-pet-pop .48s ease-out both; }
 }
 @keyframes ks-pet-inflate { from { opacity: .75; transform: scale(.86); } to { opacity: 1; transform: none; } }
 @keyframes ks-pet-pop { from { opacity: .9; transform: scale(.65); } to { opacity: 0; transform: scale(1.55); } }

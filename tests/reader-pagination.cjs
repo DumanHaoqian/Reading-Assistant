@@ -53,6 +53,7 @@ test('the sheet crosses the binding in both directions and mirrors with the comp
     const url = new URL(entry);
     url.searchParams.set('sample', 'article-630130227');
     await pauseAnimationClock(page);
+    await page.addInitScript(() => localStorage.setItem('kanshan.pet.reminders', 'true'));
     await page.goto(url.href);
     await page.locator('#open-reader').click();
     for (const mirrored of [false, true]) {
@@ -65,14 +66,15 @@ test('the sheet crosses the binding in both directions and mirrors with the comp
       for (const reminder of [false, true]) {
         for (const [arrow, direction] of [['.ks-next', 1], ['.ks-prev', -1]]) {
           if (reminder) {
-            await page.locator('.ks-pet-button').click();
-            await page.locator('.ks-pet-preview').click();
+            await page.clock.fastForward(600000);
+            assert.ok(await page.locator('.ks-pet-bubble').isVisible());
           }
           await page.locator(arrow).click();
           const screenDirection = mirrored ? -direction : direction;
           if (reminder) {
             const shift = await page.locator('.ks-pet .ks-fox-motion').evaluate(motion => {
               const hop = motion.getAnimations().find(a => a.animationName === 'ks-happy-hop');
+              if (!hop) throw Error('Expected hop after a timed reminder, current action: ' + motion.closest('.ks-pet').dataset.action);
               hop.pause();
               const bounds = motion.ownerSVGElement.viewBox.baseVal;
               const foot = new DOMPoint(bounds.width * .5, bounds.height * .89);

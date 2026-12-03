@@ -72,7 +72,7 @@
     };
   }
 
-  function attach({ source, pet }) {
+  function attach({ source, pet, reduceMotion }) {
     const reader = pet.closest('dialog');
     const faces = [makeFace(source, 'ks-source'), makeFace(pet, 'ks-reader')];
     const ready = new Map();
@@ -214,8 +214,7 @@
       if (document.hidden || ready.get(activeClip) !== true) return;
       const clip = clips[activeClip];
       const elapsed = Math.max(0, performance.now() - began);
-      const still = face.host.dataset.quiet === 'true';
-      const index = still ? 0 : Math.floor(elapsed / frameTime);
+      const index = reduceMotion.matches ? 0 : Math.floor(elapsed / frameTime);
       if (index >= clip.frames.length && activeClip !== 'idle' && !face.host.hasAttribute('data-dragging')) {
         // Keep the last displayed frame while a different requested action decodes.
         if (requested !== activeClip && ready.get(requested) !== true) return;
@@ -223,7 +222,7 @@
         return;
       }
       render(clip, activeClip, index % clip.frames.length);
-      if (!still) timer = setTimeout(paint, frameTime - elapsed % frameTime);
+      if (!reduceMotion.matches) timer = setTimeout(paint, frameTime - elapsed % frameTime);
     }
     function load(url) {
       const image = new Image();
@@ -253,13 +252,13 @@
       if (changed) stopTurn();
       face = next;
       if (changed) previousAction = undefined;
-      const { quiet, action, dragging, pose } = face.host.dataset;
+      const { action, dragging, pose } = face.host.dataset;
       const state = dragging ? 'carry' : action || (pose === 'read' ? 'read' : 'idle');
       const transition = state !== previousAction;
       const previous = previousAction;
       previousAction = state;
-      if (state !== 'turn' || quiet === 'true' || document.hidden) stopTurn();
-      if (quiet === 'true') choose('idle');
+      if (state !== 'turn' || reduceMotion.matches || document.hidden) stopTurn();
+      if (reduceMotion.matches) choose('idle');
       else if (state === 'carry' || state === 'nuzzle') choose('sway', transition);
       else if (state === 'wave') choose('wave', transition);
       else if (previous === 'carry' || state !== 'idle' || changed || !requested) choose('idle');
@@ -267,7 +266,7 @@
       else paint();
       face.svg.toggleAttribute('data-book-open', holdingBook());
       const serial = face.host.dataset.turnSerial;
-      if (!document.hidden && quiet !== 'true' && state === 'turn' && serial !== lastTurnSerial) {
+      if (!document.hidden && !reduceMotion.matches && state === 'turn' && serial !== lastTurnSerial) {
         lastTurnSerial = serial;
         startTurn(face.host.dataset.direction === 'left' ? -1 : 1);
       }
@@ -275,7 +274,7 @@
     }
     for (const item of faces) {
       new MutationObserver(synchronize).observe(item.host, {
-        attributes: true, attributeFilter: ['data-action','data-pose','data-dragging','data-quiet','data-turn-serial'],
+        attributes: true, attributeFilter: ['data-action','data-pose','data-dragging','data-turn-serial'],
       });
       const moving = () => { movingUntil = performance.now() + 700; updateGaze(); };
       item.host.addEventListener('animationstart', moving);
@@ -292,6 +291,7 @@
     window.addEventListener('resize', updateGaze);
     document.addEventListener('scroll', updateGaze, {capture:true, passive:true});
     document.addEventListener('ks:reader', synchronize);
+    reduceMotion.addEventListener('change', synchronize);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         stopTurn();

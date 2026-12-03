@@ -27,20 +27,20 @@
 .ks-fox[data-book-open] .ks-fox-head { transform: skewX(-1.7deg) scaleY(.96); }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-quiet="false"] .ks-fox[data-book-open] .ks-fox-book {
+  .ks-fox[data-book-open] .ks-fox-book {
     animation: ks-take-up-book .24s cubic-bezier(.2,.75,.3,1) both;
     transform-origin: 99px 145px;
   }
   .ks-pet { --ks-turn-x: 8%; }
   .ks-pet[data-direction="left"] { --ks-turn-x: -8%; }
-  [data-quiet="false"][data-action="blow"] .ks-fox-body { animation: ks-soft-blow .85s ease-in-out; }
-  [data-quiet="false"][data-action="hop"] .ks-fox-motion { animation: ks-happy-hop .64s ease-in-out; }
-  [data-quiet="false"][data-dragging] .ks-fox-motion { transform: translateY(-2%); }
-  [data-quiet="false"][data-dragging] .ks-fox-body {
+  [data-action="blow"] .ks-fox-body { animation: ks-soft-blow .85s ease-in-out; }
+  [data-action="hop"] .ks-fox-motion { animation: ks-happy-hop .64s ease-in-out; }
+  [data-dragging] .ks-fox-motion { transform: translateY(-2%); }
+  [data-dragging] .ks-fox-body {
     transform: rotate(calc(-.7 * var(--ks-carry-tilt, 0deg)));
     transition: transform .14s ease-out;
   }
-  [data-quiet="false"][data-landing] .ks-fox-motion { animation: ks-set-down .42s ease-out; }
+  [data-landing] .ks-fox-motion { animation: ks-set-down .42s ease-out; }
 }
 @keyframes ks-take-up-book {
   from { opacity: 0; transform: translateY(3px) rotate(1.8deg); }

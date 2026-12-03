@@ -28,9 +28,6 @@
       <button type="button" class="ks-pet-nuzzle">摸摸头</button>
       <button type="button" class="ks-pet-reminders" aria-pressed="false" title="超过本页预计阅读时间两分钟时提醒一次">
         <span class="ks-pet-option-label">专注提醒</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
-      <button type="button" class="ks-pet-quiet" aria-pressed="false">
-        <span class="ks-pet-option-label">安静模式</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
-      <button type="button" class="ks-pet-preview">预览提醒</button>
       <button type="button" class="ks-pet-customize" aria-controls="ks-pet-appearance">设置刘看山<span aria-hidden="true">›</span></button>
       </div>
       <div class="ks-pet-recall" id="ks-pet-recall" hidden>
@@ -64,7 +61,7 @@
   reader.querySelector('.ks-footer').append(pet);
   const find = name => pet.querySelector('.ks-pet-' + name);
   const button = find('button'), panel = find('panel'), bubble = find('bubble'), pop = find('pop');
-  const remindersButton = find('reminders'), quietButton = find('quiet');
+  const remindersButton = find('reminders');
   const appearance = find('appearance'), customize = find('customize');
   const menu = find('menu'), recall = find('recall'), checkin = find('checkin'), question = find('question');
   const outfits = find('outfits'), previewImage = find('look').querySelector('img');
@@ -74,12 +71,10 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   let reminders = preference('reminders') === 'true';
-  let quiet = preference('quiet') === 'true';
   const petAppearance = window.KanshanAppearance;
   let reading = false, contentsOpen = false, turnSerial = 0;
   let signature = null, budget = 0, elapsed = 0, startedAt = null, notified = false;
   let clockTimer, poseTimer, blinkTimer;
-  const still = () => quiet || reduceMotion.matches;
 
   function rest() {
     clearTimeout(poseTimer);
@@ -89,13 +84,13 @@
     source.dataset.pose = 'idle';
     delete pet.dataset.action;
     delete source.dataset.action;
-    if (!document.hidden && !still() && !reading) {
+    if (!document.hidden && !reduceMotion.matches && !reading) {
       blinkTimer = setTimeout(() => play('blink', 160), 14000);
     }
   }
   function play(pose, duration, action = pose) {
     rest();
-    if (still() || document.hidden) return;
+    if (reduceMotion.matches || document.hidden) return;
     clearTimeout(blinkTimer);
     const target = reading ? pet : source;
     target.dataset.pose = pose;
@@ -104,15 +99,9 @@
     if (pose === 'hop') pop.hidden = false;
     poseTimer = setTimeout(rest, duration);
   }
-  function renderPreferences() {
-    const reduced = still();
-    pet.dataset.quiet = source.dataset.quiet = String(reduced);
+  function renderReminderPreference() {
     remindersButton.setAttribute('aria-pressed', String(reminders));
     remindersButton.querySelector('.ks-pet-option-value').textContent = reminders ? '开' : '关';
-    quietButton.setAttribute('aria-pressed', String(reduced));
-    quietButton.disabled = reduceMotion.matches;
-    quietButton.title = reduceMotion.matches ? '已跟随系统减少动态效果' : '保留陪读功能，停止看山动画';
-    quietButton.querySelector('.ks-pet-option-value').textContent = reduceMotion.matches ? '跟随系统' : reduced ? '开' : '关';
   }
 
   function renderAppearance() {
@@ -201,7 +190,7 @@
   mirror.addEventListener('click', () => {
     petAppearance.flip();
     stopPreviewHop();
-    if (still()) return;
+    if (reduceMotion.matches) return;
     const distance = petAppearance.mirrored ? -18 : 18;
     previewFigure.animate([
       { transform: 'translate(0, 0)' },
@@ -268,14 +257,8 @@
     elapsed = 0;
     notified = false;
     hideReminder();
-    renderPreferences();
+    renderReminderPreference();
     syncClock();
-  });
-  quietButton.addEventListener('click', () => {
-    quiet = !quiet;
-    save('quiet', quiet);
-    renderPreferences();
-    rest();
   });
   find('resume').addEventListener('click', () => {
     setPanel(false);
@@ -283,13 +266,9 @@
     if (follow.getAttribute('aria-pressed') !== 'true') follow.click();
     follow.focus({preventScroll: true});
   });
-  find('preview').addEventListener('click', () => {
-    setPanel(false);
-    showReminder();
-  });
   find('nuzzle').addEventListener('click', () => {
     setPanel(false);
-    if (still()) {
+    if (reduceMotion.matches) {
       pet.dataset.pose = 'nuzzle';
       poseTimer = setTimeout(rest, 1150);
     } else play('nuzzle', 1150);
@@ -371,7 +350,7 @@
         break;
     }
   });
-  reduceMotion.addEventListener('change', () => { stopPreviewHop(); renderPreferences(); rest(); });
+  reduceMotion.addEventListener('change', () => { stopPreviewHop(); rest(); });
   document.addEventListener('visibilitychange', () => { syncClock(); rest(); });
   let lastGreeting = -Infinity;
   function greet() {
@@ -387,7 +366,7 @@
     let stroke = null, lastRub = -Infinity;
     handle.addEventListener('pointerleave', () => { stroke = null; });
     handle.addEventListener('pointermove', event => {
-      if (event.buttons || event.pointerType === 'touch' || still() || !panel.hidden || !bubble.hidden) {
+      if (event.buttons || event.pointerType === 'touch' || reduceMotion.matches || !panel.hidden || !bubble.hidden) {
         stroke = null;
         return;
       }
@@ -415,14 +394,14 @@
     }, { passive: true });
   }
 
-  const updateGaze = window.KanshanCharacter.attach({ source, pet });
+  const updateGaze = window.KanshanCharacter.attach({ source, pet, reduceMotion });
   window.KanshanPosition.attach({
     source, pet, button, onMove: updateGaze,
     onDragStart(host) {
       if (host === pet && !panel.hidden) setPanel(false, false);
     },
   });
-  renderPreferences();
+  renderReminderPreference();
   document.addEventListener('ks:appearance', renderAppearance);
   renderAppearance();
   rest();
