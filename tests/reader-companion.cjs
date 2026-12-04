@@ -718,10 +718,23 @@ test('Kanshan blows a bubble after five seconds on a spread, lets it go on a tur
     assert.equal(await pet.getAttribute('data-dwell'), null, 'he settles in before blowing');
     await page.clock.fastForward(3000);
     assert.equal(await pet.getAttribute('data-dwell'), 'blow');
-    await page.waitForFunction(() => {
-      const film = document.querySelector('.ks-pet .ks-bubble:not([display="none"]) .ks-bubble-film');
-      return film && Number(film.getAttribute('rx')) > .3;
-    }, null, {timeout: 5000});
+    // Fast-forward lands at the start of the blowing animation. Check the rendered
+    // radius during each following inhale, away from the frame boundary.
+    const after = async ms => {
+      await page.clock.fastForward(ms - 32);
+      await page.clock.runFor(32);
+      return radius();
+    };
+    const first = await after(650 + 2200 + 150);
+    const inhaling = await after(300);
+    const second = await after(2200 - 300);
+    const fifth = await after(3 * 2200);
+    const tenth = await after(5 * 2200);
+    assert.ok(Math.abs(first - 20) < .5, `first breath: ${first}`);
+    assert.equal(inhaling, first, 'the bubble holds its size during the inhale');
+    assert.ok(Math.abs(second - first - 5) < .5, `second breath added ${second - first}`);
+    assert.ok(Math.abs(fifth - 40) < .5 && Math.abs(tenth - 50) < .5, `breaths five and ten: ${fifth}, ${tenth}`);
+
     // The near end stays at the corner of the mouth, inside the jaw line.
     const gap = await page.evaluate(() => {
       const svg = document.querySelector('.ks-pet .ks-fox');
@@ -734,6 +747,11 @@ test('Kanshan blows a bubble after five seconds on a spread, lets it go on a tur
         Math.hypot(e - anchors[index][0], f - anchors[index][1]) - reach));
     });
     assert.ok(gap < 0, 'the bubble overlaps the lip instead of floating beside it: ' + gap);
+
+    // About one and three minutes into the spread, the same bubble is still growing.
+    const middle = await after(32000);
+    const late = await after(113000);
+    assert.ok(middle > tenth && late > middle && late >= 85 && late <= 88, `bubble radii: ${tenth}, ${middle}, ${late}`);
 
     await page.locator('.ks-next').click();
     assert.equal(await pet.getAttribute('data-dwell'), null, 'a page turn lets the bubble go');

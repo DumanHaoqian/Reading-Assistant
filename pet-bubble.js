@@ -6,10 +6,10 @@
   // grows outward, and the film fades out where it overlaps the fur.
   // A small bead points forward; a full bubble sags under its own weight and
   // hangs below the nose instead of rising over it.
-  const smallAngle = 14, fullAngle = 40;
+  const smallAngle = 14, fullAngle = 78;
   // The near edge sits inside the lip, so no background shows between them.
   const inset = .55;
-  const maxRadius = 34;
+  const maxRadius = 88;
   // Keep the rim and shine visible when the character is drawn small.
   const minRimPx = 1.5, minShinePx = 1;
   const fmt = n => n.toFixed(2);
@@ -51,19 +51,57 @@
     const burst = root.querySelector('.ks-bubble-burst');
     const ring = root.querySelector('.ks-bubble-ring');
     const drops = Array.from(root.querySelectorAll('.ks-bubble-drop'));
+    const stage = svg.closest('dialog');
+    let lastBounds, targetAngle = fullAngle;
+
+    // Pick a direction for the entire breath sequence. A large bubble at a
+    // corner may need to float up. Leave space for the expanding ring as well.
+    function planDirection(matrix) {
+      const rect = stage?.getBoundingClientRect();
+      const bounds = [Math.max(0, rect?.left ?? 0), Math.max(0, rect?.top ?? 0),
+        Math.min(innerWidth, rect?.right ?? innerWidth), Math.min(innerHeight, rect?.bottom ?? innerHeight)];
+      const key = [...bounds, matrix.e, matrix.f, matrix.a, matrix.d];
+      if (lastBounds && key.every((value, i) => value === lastBounds[i])) return;
+      lastBounds = key;
+      // A stable point halfway through the idle frames avoids steering on a blink.
+      const lip = new DOMPoint(132, 95).matrixTransform(matrix);
+      const scale = Math.hypot(matrix.a, matrix.b);
+      const margin = maxRadius * scale * 1.16 + 3;
+      function cost(angle) {
+        const rad = angle * Math.PI / 180, dx = Math.cos(rad), dy = Math.sin(rad);
+        const x = lip.x + maxRadius * (matrix.a * dx + matrix.c * dy);
+        const y = lip.y + maxRadius * (matrix.b * dx + matrix.d * dy);
+        const overflow = Math.max(0, bounds[0] + margin - x, x + margin - bounds[2],
+          bounds[1] + margin - y, y + margin - bounds[3]);
+        const distance = Math.abs(angle - fullAngle);
+        // Prefer facing out from the muzzle over swinging back across his eyes.
+        return 1000 * overflow + Math.min(distance, 360 - distance) + 360 * Math.max(0, -dx);
+      }
+      targetAngle = fullAngle;
+      let best = cost(fullAngle);
+      if (!best) return;
+      for (let angle = -180; angle <= 180; angle += 3) {
+        const score = cost(angle);
+        if (score < best) { best = score; targetAngle = angle; }
+      }
+    }
 
     // radius: half the reach from the lip. stretch > 1 narrows the sides while
     // air is pushed in, so the far end never retreats. pop: 0..1 of a burst.
-    // pixelsPerUnit: on-screen CSS pixels per frame unit.
-    function draw(anchor, { radius = 0, stretch = 1, pop = null, pixelsPerUnit = 1 } = {}) {
+    function draw(anchor, { radius = 0, stretch = 1, pop = null } = {}) {
       if (!anchor || (radius < .05 && pop === null)) {
         root.setAttribute('display', 'none');
         return;
       }
       root.removeAttribute('display');
+      const matrix = svg.getScreenCTM();
+      if (matrix) planDirection(matrix);
+      const pixelsPerUnit = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
       const rx = radius, ry = radius / stretch;
-      const sag = Math.min(1, radius / maxRadius);
-      const angle = smallAngle + (fullAngle - smallAngle) * sag;
+      // Turn towards open space while the bubble is still a bead. Once large,
+      // it grows along that direction instead of swinging from side to side.
+      const sag = Math.min(1, radius / (maxRadius * .32));
+      const angle = smallAngle + (targetAngle - smallAngle) * sag;
       const direction = [Math.cos(angle * Math.PI / 180), Math.sin(angle * Math.PI / 180)];
       const px = 1 / Math.max(.05, pixelsPerUnit);
       const near = [anchor[0] - direction[0] * inset, anchor[1] - direction[1] * inset];
@@ -98,16 +136,16 @@
       // droplets drift outward. Everything is gone by the end of the burst.
       burst.setAttribute('transform', place);
       const ease = 1 - (1 - pop) ** 2;
-      const ringScale = 1 + .22 * ease;
+      const ringScale = 1 + .09 * ease;
       ring.setAttribute('rx', fmt(rx * ringScale));
       ring.setAttribute('ry', fmt(ry * ringScale));
       ring.setAttribute('stroke-width', fmt(Math.max(minRimPx * px, .45) * (1 - pop)));
       ring.setAttribute('opacity', fmt(.75 * (1 - Math.min(1, pop * 1.6))));
       drops.forEach((drop, i) => {
         const t = -2.3 + i * 1.15;
-        const reach = 1.05 + .45 * ease;
+        const reach = 1 + .10 * ease;
         drop.setAttribute('cx', fmt(rx * reach * Math.cos(t)));
-        drop.setAttribute('cy', fmt(ry * reach * Math.sin(t) + 1.2 * pop * pop));
+        drop.setAttribute('cy', fmt(ry * reach * Math.sin(t) + .4 * pop * pop));
         drop.setAttribute('r', fmt(Math.max(.6 * px, .28 + .03 * radius) * (1 - .6 * pop)));
         drop.setAttribute('opacity', fmt(.85 * (1 - pop)));
       });

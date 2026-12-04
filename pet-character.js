@@ -37,10 +37,29 @@
 
   // Blowing a bubble: lower the book, then breathe. Each inhale holds the bubble
   // still; each exhale pushes it a little farther out from the corner of the mouth.
-  const lowerTime = 650, inhaleTime = 1000, exhaleTime = 1600, breathTime = inhaleTime + exhaleTime;
+  const lowerTime = 650, inhaleTime = 800, exhaleTime = 1400, breathTime = inhaleTime + exhaleTime;
+  const fullBlowTime = 175000;
+  const fullBreaths = exhaledBreaths(fullBlowTime - lowerTime);
   const shrinkTime = 320, popTime = 260, promptAt = 700, popSettled = 1400;
   // A bubble interrupted by a page turn deflates while the paw reaches for the corner.
   const turnShrinkTime = (book.look + .3 * (1 - book.look)) * book.turnDuration;
+
+  function exhaledBreaths(t) {
+    const count = Math.floor(t / breathTime);
+    const exhale = clamp01((t % breathTime - inhaleTime) / exhaleTime);
+    return count + .5 - .5 * Math.cos(Math.PI * exhale);
+  }
+
+  function bubbleRadius(breaths, available) {
+    if (breaths <= 1) return 20 * breaths;
+    // After the first breath, fit the same growth curve to the remaining time.
+    // This also lets the short preview reach full size in just a few breaths.
+    const count = 1 + (fullBreaths - 1) * clamp01((breaths - 1) / (available - 1));
+    if (count <= 5) return 20 + 5 * (count - 1);
+    if (count <= 10) return 40 + 2 * (count - 5);
+    const tail = (count - 10) / (fullBreaths - 10);
+    return 50 + (maxRadius - 50) * (2.8 * tail / (1 + 1.8 * tail));
+  }
 
   // The body, near eye and occasional far eye all come from the same official frame.
   function makeFace(host, id) {
@@ -64,6 +83,7 @@
         ${eyePattern(0)}${eyePattern(1)}
       </defs>
       <g class="ks-fox-motion"><g class="ks-fox-body">
+        <g class="ks-fox-head">${window.KanshanBubble ? window.KanshanBubble.markup(id) : ''}</g>
         <g class="ks-fox-base" style="--ks-lower-clip:url(#${id}-lower);--ks-sleeves-mask:url(#${id}-book-sleeves)">
           <g clip-path="url(#${id}-frame)">
             <g class="ks-fox-anchor"><g id="${id}-art">
@@ -79,13 +99,12 @@
         <g class="ks-fox-head">
           <use class="ks-fox-reading-upper" href="#${id}-art" clip-path="url(#${id}-upper)"/>
           ${eye(0)}${eye(1)}
-          ${window.KanshanBubble ? window.KanshanBubble.markup(id) : ''}
         </g>
         ${window.KanshanBook.markup(id)}
       </g></g></svg>`;
     const svg = sprite.firstElementChild;
     return {
-      host, svg, head: svg.querySelector('.ks-fox-head'), anchor: svg.querySelector('.ks-fox-anchor'),
+      host, svg, anchor: svg.querySelector('.ks-fox-anchor'),
       book: window.KanshanBook.bind(svg), bookGroup: svg.querySelector('.ks-fox-book'),
       bubble: window.KanshanBubble?.bind(svg),
       image: svg.querySelector('.ks-fox-image'), garment: svg.querySelector('.ks-fox-garment'),
@@ -115,14 +134,14 @@
         (!face.svg.dataset.clip || face.svg.dataset.clip === 'idle');
     }
     function settle(item) {
-      item.head.style.removeProperty('transform');
+      item.svg.style.removeProperty('--ks-head-pose');
       item.bookGroup.style.removeProperty('transform');
       item.bubble?.draw(null);
     }
     function stopTurn() {
       if (!turn) return;
       turn.face.book.setTurn(0, 1);
-      turn.face.head.style.removeProperty('transform');
+      turn.face.svg.style.removeProperty('--ks-head-pose');
       turn = null;
       updateGaze();
     }
@@ -164,8 +183,9 @@
       lastDwell = key;
       const now = performance.now();
       if (value === 'blow') {
+        const span = Number(dwellUntil) > now ? Number(dwellUntil) - now : fullBlowTime;
         dwell = reduceMotion.matches ? null : { phase: 'blow', start: now,
-          until: Number(dwellUntil) > now + lowerTime ? Number(dwellUntil) : now + 175000 };
+          availableBreaths: Math.max(2, exhaledBreaths(Math.max(0, span - lowerTime))) };
       } else if (value === 'pop') {
         emit('popped');
         if (dwell?.phase === 'blow' && !turn) {
@@ -188,23 +208,16 @@
         frame.lower = smooth(clamp01(t / lowerTime));
         const breathing = t - lowerTime;
         if (breathing > 0) {
-          const count = Math.floor(breathing / breathTime), within = breathing - count * breathTime;
-          let exhaled = count * exhaleTime;
+          const within = breathing % breathTime;
           if (within < inhaleTime) {
             // Drawing breath: the chest rises and the bubble holds its size.
             frame.breath = smooth(within / inhaleTime);
           } else {
             const v = (within - inhaleTime) / exhaleTime;
-            exhaled += exhaleTime * (.5 - .5 * Math.cos(Math.PI * v));
             frame.breath = 1 - smooth(v);
             frame.stretch = 1 + .07 * Math.sin(Math.PI * v);
           }
-          // Spread the growth over every exhale before the pop, so the bubble is
-          // nearly full when the time is up however long the reader takes.
-          const total = Math.max(exhaleTime, (dwell.until - dwell.start - lowerTime) / breathTime * exhaleTime);
-          const firstBreath = clamp01(exhaled / exhaleTime);
-          const remaining = clamp01((exhaled - exhaleTime) / Math.max(1, total - exhaleTime));
-          frame.radius = maxRadius * (.48 * firstBreath + .52 * remaining);
+          frame.radius = bubbleRadius(exhaledBreaths(breathing), dwell.availableBreaths);
         }
         // Eyes on the bubble, edging outward as it grows.
         frame.gaze = [1.1 + .07 * frame.radius, .9];
@@ -353,8 +366,8 @@
         scale -= .036 * Math.sin(Math.PI * q) ** 2 + .01 * smooth(clamp01(turn.progress / book.look)) * (1 - q);
       }
       if (open && (turn || posture.lift || breath)) {
-        face.head.style.transform = `skewX(${skew.toFixed(3)}deg) scaleY(${scale.toFixed(4)})`;
-      } else face.head.style.removeProperty('transform');
+        face.svg.style.setProperty('--ks-head-pose', `skewX(${skew.toFixed(3)}deg) scaleY(${scale.toFixed(4)})`);
+      } else face.svg.style.removeProperty('--ks-head-pose');
       // Lowering tips the top of the book away; the paws on the near edge stay put.
       if (open && posture.lower > .001) {
         face.bookGroup.style.transformOrigin = '99px 141px';
@@ -363,10 +376,6 @@
 
       // The bubble is anchored to the mouth of the frame currently on screen.
       const anchor = open && moment && face.svg.dataset.clip === 'idle' && mouth?.[Number(face.svg.dataset.frame)];
-      if (anchor) {
-        const scale = face.svg.getScreenCTM();
-        moment.pixelsPerUnit = scale ? Math.hypot(scale.a, scale.b) : 1;
-      }
       face.bubble?.draw(anchor || null, moment || {});
 
       if (turn || dwell || lively || posture.lift || (cursor && now < movingUntil)) updateGaze();
@@ -556,10 +565,7 @@
           const away = performance.now() - pausedAt;
           began += away;
           // Breathing pauses with the tab; the bubble resumes where it was.
-          if (dwell) {
-            dwell.start += away;
-            if (dwell.until) dwell.until += away;
-          }
+          if (dwell) dwell.start += away;
         }
         pausedAt = null;
         lastTick = 0;

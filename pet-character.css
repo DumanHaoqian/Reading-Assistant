@@ -24,7 +24,7 @@
 }
 .ks-fox[data-book-open] .ks-fox-reading-upper,
 .ks-fox[data-book-open] .ks-fox-book { display: inline; }
-.ks-fox[data-book-open] .ks-fox-head { transform: skewX(-1.7deg) scaleY(.96); }
+.ks-fox[data-book-open] .ks-fox-head { transform: var(--ks-head-pose, skewX(-1.7deg) scaleY(.96)); }
 
 @media (prefers-reduced-motion: no-preference) {
   .ks-fox[data-book-open] .ks-fox-book {
