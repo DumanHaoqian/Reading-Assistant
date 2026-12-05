@@ -8,6 +8,7 @@ import re
 import sys
 import threading
 import unittest
+from urllib.parse import quote
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -253,6 +254,38 @@ class EndpointTest(unittest.TestCase):
             for path in re.findall(r'(?:src|href)="([\w./-]+\.(?:js|css))(?:\?[^"]*)?"', markup):
                 with self.subTest(asset=path):
                     self.assertIsNotNone(app.static_file("/" + path))
+
+    def test_music_records_sleeves_and_byte_ranges(self):
+        library = (app.ROOT / "music-library.js").read_text(encoding="utf-8")
+        tracks = json.loads(library.split("=", 1)[1].strip().rstrip(";"))
+        self.assertEqual(len(tracks), 10)
+        for track in tracks:
+            for key in ("audio", "cover"):
+                with self.subTest(path=track[key]):
+                    self.assertIsNotNone(app.static_file("/" + quote(track[key])))
+        record = "/" + quote(tracks[0]["audio"])
+        size = (app.ROOT / tracks[0]["audio"]).stat().st_size
+        with closing(http.client.HTTPConnection("127.0.0.1", self.server.server_port)) as conn:
+            conn.request("GET", record, headers={"Range": "bytes=100-199"})
+            result = conn.getresponse()
+            body = result.read()
+            self.assertEqual(result.status, 206)
+            self.assertEqual(result.getheader("Content-Type"), "audio/mpeg")
+            self.assertEqual(result.getheader("Content-Range"), f"bytes 100-199/{size}")
+            self.assertEqual(body, (app.ROOT / tracks[0]["audio"]).read_bytes()[100:200])
+            conn.request("GET", record, headers={"Range": f"bytes={size}-"})
+            result = conn.getresponse()
+            result.read()
+            self.assertEqual(result.status, 416)
+            conn.request("HEAD", record)
+            result = conn.getresponse()
+            result.read()
+            self.assertEqual((result.status, result.getheader("Accept-Ranges")), (200, "bytes"))
+            self.assertEqual(result.getheader("Content-Length"), str(size))
+        for path in ("/music/manifest.json", "/music/README.md", "/music/descriptions/x.md",
+                     "/music/../index.html", "/music/covers/x.mp3", "/music/.hidden.mp3"):
+            with self.subTest(path=path):
+                self.assertEqual(self.fetch("GET", quote(path))[0], 404)
 
     def test_status_and_missing_key(self):
         with patch.dict(os.environ, {"POE_API_KEY": "", "ZHIHU_ACCESS_SECRET": ""}):

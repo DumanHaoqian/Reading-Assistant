@@ -34,8 +34,10 @@ IMAGE_TOTAL_LIMIT = 8 * 1024 * 1024
 IMAGE_COUNT_LIMIT = 4
 CHAT_BODY_LIMIT = BODY_LIMIT + 4 * ((IMAGE_TOTAL_LIMIT + 2) // 3) + 1024
 ASSET_TYPES = {".png", ".webp", ".gif", ".jpg", ".jpeg", ".ttf", ".woff", ".woff2", ".css", ".js"}
+# The 伴读唱机's records and sleeves. Their names carry Chinese titles.
+MUSIC_TYPES = {(): {".mp3"}, ("covers",): {".jpg", ".jpeg"}}
 MIME_TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".ttf": "font/ttf",
-              ".webp": "image/webp"}
+              ".webp": "image/webp", ".mp3": "audio/mpeg"}
 
 
 class EntryPageAssets(HTMLParser):
@@ -393,9 +395,15 @@ def static_file(raw_path):
     if not path.startswith("/"):
         return None
     parts = path[1:].split("/")
-    if any(not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", part) or part.endswith(".") for part in parts):
+    if parts[0] == "music":
+        # Letters of any script, digits, "_", "-" and "." (never leading), so the
+        # Chinese track names are served while paths stay plain.
+        if any(not re.fullmatch(r"[^\W_][\w.-]*", part) or part.endswith(".") for part in parts[1:]) \
+                or Path(parts[-1]).suffix.lower() not in MUSIC_TYPES.get(tuple(parts[1:-1]), ()):
+            return None
+    elif any(not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", part) or part.endswith(".") for part in parts):
         return None
-    if len(parts) == 1:
+    elif len(parts) == 1:
         if parts[0] not in WEB_FILES:
             return None
     elif parts[0] != "assets" or Path(parts[-1]).suffix not in ASSET_TYPES:
@@ -409,6 +417,24 @@ def static_file(raw_path):
     except (OSError, RuntimeError):
         pass
     return None
+
+
+def byte_range(header, size):
+    """(start, end) for a single "bytes=" range, None to send it all, or "invalid"."""
+    if not header:
+        return None
+    match = re.fullmatch(r"\s*bytes=(\d*)-(\d*)\s*", header)
+    if not match or not any(match.groups()):
+        return None
+    first, last = match.groups()
+    if first:
+        start = int(first)
+        end = min(int(last), size - 1) if last else size - 1
+    else:
+        start, end = max(0, size - int(last)), size - 1
+    if start >= size or start > end:
+        return "invalid"
+    return start, end
 
 
 class ReaderHandler(BaseHTTPRequestHandler):
@@ -439,14 +465,35 @@ class ReaderHandler(BaseHTTPRequestHandler):
             if not target:
                 raise ApiError(404, "没有找到这个页面。")
             with target.open("rb") as source:
-                self.send_response(200)
+                size = os.fstat(source.fileno()).st_size
+                # Audio asks for byte ranges so the record can be cued anywhere.
+                span = byte_range(self.headers.get("Range"), size) if target.suffix == ".mp3" else None
+                if span == "invalid":
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                start, end = span or (0, size - 1)
+                self.send_response(206 if span else 200)
                 self.send_header("Content-Type", MIME_TYPES.get(target.suffix) or
                                  mimetypes.guess_type(target.name)[0] or "application/octet-stream")
-                self.send_header("Content-Length", str(os.fstat(source.fileno()).st_size))
+                self.send_header("Content-Length", str(max(0, end - start + 1)))
+                if target.suffix == ".mp3":
+                    self.send_header("Accept-Ranges", "bytes")
+                if span:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 if self.command != "HEAD":
-                    shutil.copyfileobj(source, self.wfile)
+                    source.seek(start)
+                    remaining = end - start + 1
+                    while remaining > 0:
+                        chunk = source.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
         except ApiError as exc:
             self.reply_json(exc.status, {"error": str(exc)})
         except FileNotFoundError:

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,9 @@ def bundle_files():
     files.extend(ROOT.glob("*.js"))
     for name in ("kanshan_server.py", "kanshan_agent.md", "kanshan_zhihu.py"):
         files.append(ROOT / "scripts" / name)
+    # The 伴读唱机's records, sleeves and their licences.
+    music = ROOT / "music"
+    files.extend([music / "README.md", *music.glob("*.mp3"), *(music / "covers").glob("*.jpg")])
     skill_root = ROOT / ".agents" / "skills"
     for folder in (ROOT / "assets", ROOT / "install", skill_root / "zhihu", skill_root / "zhihu-reading-search"):
         if not folder.is_dir():
@@ -40,7 +43,9 @@ def main():
                 entry.create_system = 3
                 executable = path.suffix in (".command", ".sh")
                 entry.external_attr = (0o100755 if executable else 0o100644) << 16
-                archive.writestr(entry, path.read_bytes(), compress_type=ZIP_DEFLATED)
+                # Audio and photos are already compressed.
+                packed = ZIP_STORED if path.suffix in (".mp3", ".jpg", ".png", ".webp") else ZIP_DEFLATED
+                archive.writestr(entry, path.read_bytes(), compress_type=packed)
         temporary_zip.replace(OUTPUT)
     finally:
         if temporary_zip.exists():

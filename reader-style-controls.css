@@ -69,7 +69,6 @@
   box-shadow: 0 1px 4px #2d425526;
   font-weight: 650;
 }
-.ks-reader .ks-style-switch .ks-ruler-toggle[aria-expanded="true"] { background-color: var(--style-selected); color: var(--style-selected-ink); }
 .ks-style-legend {
   flex: none;
   align-self: center;
@@ -185,4 +184,23 @@
 @media (forced-colors: active) {
   .ks-reader .ks-style-switch [aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }
   .ks-reader .rps-phrase[data-role="claim"] { text-decoration: underline; }
+}
+
+/* Larger, bolder labels in the top bar, the legend and the footer's 字号. */
+@media (min-width: 721px) {
+  .ks-reader .ks-product { font-size: 17px; font-weight: 700; }
+  .ks-reader .ks-style-switch button, .ks-reader .ks-style-switch .ks-ruler-toggle,
+  .ks-reader .ks-style-tools > button, .ks-reader .ks-exit { min-height: 40px; font-size: 15px; font-weight: 600; }
+  .ks-reader .ks-style-switch button[aria-pressed="true"],
+  .ks-reader .ks-style-switch .ks-ruler-toggle[data-active="true"] { font-weight: 750; }
+  .ks-reader .ks-mode-icon, .ks-reader .ks-mode-icon svg { width: 20px; height: 20px; }
+  .ks-reader .ks-style-legend { gap: 14px; font-size: 14px; font-weight: 600; }
+  .ks-reader .ks-font > span { font-size: 15px; font-weight: 600; }
+  .ks-reader .ks-font output { min-width: 48px; font-size: 15px; font-weight: 650; }
+  .ks-reader .ks-font button { font-size: 20px; font-weight: 600; }
+}
+@media (max-width: 720px) {
+  .ks-reader .ks-style-switch button, .ks-reader .ks-style-switch .ks-ruler-toggle { font-weight: 600; }
+  .ks-reader .ks-style-legend { font-size: 13px; font-weight: 600; }
+  .ks-reader .ks-font output { font-weight: 650; }
 }

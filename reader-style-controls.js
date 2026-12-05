@@ -51,12 +51,20 @@
     reader.querySelector('.ks-footer').before(legend);
 
     const theme = tools.querySelector('[data-action="theme"]');
+    // 阅读尺 is the fourth choice: while it is on, the page is plain and none of
+    // the other three is chosen.
+    let ruler = false;
+    reader.addEventListener('ks:ruler', event => {
+      ruler = event.detail.on;
+      if (ruler && state.mode !== 'plain') save({ mode: 'plain', lastMode: state.mode });
+      else render();
+    });
     function render() {
       const prefs = get();
       reader.dataset.style = prefs.mode;
       reader.dataset.theme = prefs.theme;
       for (const key of ['bold', 'color', 'scale', 'emphasis', 'waves']) reader.dataset[key] = String(state[key]);
-      for (const button of presets) button.setAttribute('aria-pressed', String(button.dataset.preset === prefs.mode));
+      for (const button of presets) button.setAttribute('aria-pressed', String(!ruler && button.dataset.preset === prefs.mode));
       const themeLabel = prefs.theme === 'night' ? '切到浅色' : '切到深色';
       theme.querySelector('span').textContent = themeLabel;
       theme.setAttribute('aria-label', themeLabel);
@@ -73,7 +81,9 @@
     }
     switcher.addEventListener('click', event => {
       const mode = event.target.closest('[data-preset]')?.dataset.preset;
-      if (mode && mode !== state.mode) save({ mode, lastMode: mode === 'plain' ? state.lastMode : mode });
+      if (!mode) return;
+      if (ruler) reader.dispatchEvent(new CustomEvent('ks:style-pick'));
+      if (mode !== state.mode) save({ mode, lastMode: mode === 'plain' ? state.lastMode : mode });
     });
     theme.onclick = () => save({ [themeKey()]: get().theme === 'day' ? 'night' : 'day' });
     render();

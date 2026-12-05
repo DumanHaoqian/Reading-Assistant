@@ -13,12 +13,10 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-// 高亮当前句: the reading ruler's way of following one sentence at a time (it used to be 跟读).
+// Marks the sentence being read, as the first ↓ (or the footer's 下一句) does in any style.
 async function follow(page) {
-  const toggle = page.locator('.ks-ruler-toggle');
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-  await page.locator('#ks-ruler-panel [data-ruler-mode="sentence"]').click();
-  await toggle.click();
+  if (await page.evaluate(() => CSS.highlights.get('ks-follow-sentence')?.size)) return;
+  await page.locator('.ks-sentence-next').click();
 }
 async function openBook(page) {
   await page.goto(entry.href);

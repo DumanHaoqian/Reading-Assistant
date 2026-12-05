@@ -1,0 +1,522 @@
+/* 伴读唱机: a small turntable bound like the book itself, in navy cloth with a
+   gold pinstripe, champagne-gold fittings and cream paper. Every part of the
+   deck is measured in em, so one drawing serves the mini deck and the full one. */
+.ks-vinyl {
+  --vinyl-ink: #293d59;
+  --vinyl-muted: #6b7a8f;
+  --vinyl-paper: #fffdf6;
+  --vinyl-paper-2: #f7f1e3;
+  --vinyl-rule: #ddd5c4;
+  --vinyl-soft: #f3ecdc;
+  --vinyl-cloth: #496a9c;
+  --vinyl-cloth-dark: #304e7f;
+  --vinyl-gold: #c9a865;
+  --vinyl-gold-light: #f3e3bb;
+  --vinyl-gold-dark: #9a7a3f;
+  --vinyl-print: var(--print, Georgia, "Noto Serif SC", "Songti SC", "STSong", SimSun, serif);
+  position: fixed;
+  z-index: 11;
+  top: calc(var(--ks-vinyl-top, 0px) + 12px);
+  left: 14px;
+  color: var(--vinyl-ink);
+  font: 14px/1.5 var(--ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+}
+.ks-vinyl[data-place="reader"] { z-index: 25; }
+.ks-vinyl button { font: inherit; color: inherit; cursor: pointer; }
+.ks-vinyl :is(button, input):focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
+.ks-vinyl [hidden] { display: none !important; }
+
+/* ---------- The turntable ---------- */
+.ks-vinyl-deck { position: relative; display: block; width: 22em; height: 15em; perspective: 52em; }
+.ks-vinyl-plinth {
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5em;
+  transform: rotateX(16deg);
+  transform-origin: 50% 100%;
+  background-color: var(--vinyl-cloth);
+  background-image:
+    radial-gradient(120% 90% at 20% 0%, #ffffff26, transparent 60%),
+    repeating-linear-gradient(92deg, #fff2 0 .07em, transparent .07em .2em),
+    repeating-linear-gradient(2deg, #18315540 0 .07em, transparent .07em .2em),
+    linear-gradient(165deg, var(--vinyl-cloth), var(--vinyl-cloth-dark));
+  box-shadow:
+    inset 0 .08em 0 #ffffff40,
+    inset 0 -.12em .3em #10213a40,
+    0 .42em 0 #2a4672,
+    0 .48em 0 #1f3657,
+    0 1.4em 1.8em -.5em #16294a73;
+}
+/* A gold pinstripe tooled into the cloth, as on a bound book's cover. */
+.ks-vinyl-plinth::before {
+  content: "";
+  position: absolute;
+  inset: .5em;
+  border: .07em solid #e2c88fb0;
+  border-radius: 1.05em;
+  box-shadow: inset 0 0 0 .14em #1d355a33;
+  pointer-events: none;
+}
+.ks-vinyl-platter {
+  position: absolute;
+  left: 1.45em;
+  top: 1.1em;
+  width: 12.5em;
+  height: 12.5em;
+  border-radius: 50%;
+  background: conic-gradient(from 210deg, var(--vinyl-gold-light), var(--vinyl-gold) 18%, var(--vinyl-gold-dark) 38%, var(--vinyl-gold) 55%, var(--vinyl-gold-light) 72%, var(--vinyl-gold) 88%, var(--vinyl-gold-light));
+  box-shadow: 0 .25em .5em #0f1f3866, inset 0 0 0 .05em #7a5f2e;
+}
+.ks-vinyl-disc { position: absolute; inset: .3em; }
+.ks-vinyl-record {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  transform: rotate(var(--ks-vinyl-spin, 0deg));
+  background: #121418;
+  box-shadow: 0 .1em .25em #0008;
+}
+.ks-vinyl-grooves {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 63.5%, #4a5262 64.2%, transparent 65%),
+    radial-gradient(circle, transparent 47%, #3c4350 47.6%, transparent 48.3%),
+    radial-gradient(circle, transparent 94%, #2c313b 95%, #121418 97%),
+    repeating-radial-gradient(circle, #16181d 0 .06em, #22262e .06em .13em);
+}
+/* The sleeve's picture as the centre label, in a cream paper ring with a gold hairline. */
+.ks-vinyl-label {
+  position: absolute;
+  left: 32%;
+  top: 32%;
+  width: 36%;
+  height: 36%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--vinyl-paper-2);
+  box-shadow: 0 0 0 .07em var(--vinyl-gold), 0 0 0 .3em var(--vinyl-paper), 0 0 0 .36em #c9b98f;
+  user-select: none;
+}
+.ks-vinyl-spindle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: .55em;
+  height: .55em;
+  margin: -.275em 0 0 -.275em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8e6, var(--vinyl-gold) 55%, var(--vinyl-gold-dark));
+  box-shadow: 0 .04em .1em #0009;
+}
+/* The light on the vinyl stays put while the record turns under it. */
+.ks-vinyl-sheen {
+  position: absolute;
+  inset: .3em;
+  border-radius: 50%;
+  pointer-events: none;
+  background:
+    conic-gradient(from 205deg, transparent 0 7%, #c7d6ee2b 11%, transparent 16% 50%, #c7d6ee1f 57%, transparent 62%),
+    radial-gradient(circle at 30% 24%, #ffffff12, transparent 58%);
+  mix-blend-mode: screen;
+}
+.ks-vinyl-pivot {
+  position: absolute;
+  right: 2.05em;
+  top: 1.3em;
+  width: 2.4em;
+  height: 2.4em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 34%, #4f6f9e, #22395e 72%);
+  box-shadow: 0 0 0 .1em var(--vinyl-gold), 0 .22em .35em #0e1d3666;
+}
+.ks-vinyl-pivot::after {
+  content: "";
+  position: absolute;
+  inset: .72em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #fff6dc, var(--vinyl-gold) 60%, var(--vinyl-gold-dark));
+}
+/* The tonearm hangs from its pivot. Playing swings it onto the record, and the
+   needle creeps inward as the piece goes on (--ks-vinyl-reach, 0 to 1). */
+.ks-vinyl-arm {
+  --arm: 12deg;
+  position: absolute;
+  z-index: 1;
+  right: 3.25em;
+  top: 2.5em;
+  width: 0;
+  height: 10em;
+  transform-origin: 0 0;
+  transform: rotate(var(--arm));
+  transition: transform 1.1s cubic-bezier(.33, .8, .25, 1);
+  filter: drop-shadow(.24em .36em .2em #0c1a3266);
+}
+.ks-vinyl[data-playing="true"] .ks-vinyl-arm { --arm: calc(38deg + var(--ks-vinyl-reach, 0) * 12deg); }
+.ks-vinyl[data-cue] .ks-vinyl-arm { --arm: 14deg; transition-duration: .35s; }
+.ks-vinyl-arm-rod {
+  position: absolute;
+  left: -.13em;
+  top: 0;
+  width: .26em;
+  height: 100%;
+  border-radius: .2em;
+  background: linear-gradient(to right, var(--vinyl-gold-dark), #fff3d2 45%, var(--vinyl-gold) 70%, var(--vinyl-gold-dark));
+}
+.ks-vinyl-weight {
+  position: absolute;
+  left: -.5em;
+  top: -1.9em;
+  width: 1em;
+  height: 1.25em;
+  border-radius: .25em;
+  background: linear-gradient(to right, #1d3254, #5a79a8 45%, #24406a);
+  box-shadow: inset 0 .12em 0 #e2c88f, inset 0 -.12em 0 #e2c88f;
+}
+.ks-vinyl-head {
+  position: absolute;
+  left: -.55em;
+  bottom: -1em;
+  width: 1.1em;
+  height: 1.55em;
+  border-radius: .2em .2em .4em .4em;
+  background: linear-gradient(#2c4673, #172a49);
+  box-shadow: inset 0 0 0 .06em var(--vinyl-gold);
+  transform: rotate(-16deg);
+}
+.ks-vinyl-head::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - .05em);
+  bottom: -.2em;
+  width: .1em;
+  height: .3em;
+  background: var(--vinyl-gold-light);
+}
+/* A small cream nameplate, with a warm light that comes on while playing. */
+.ks-vinyl-plate {
+  position: absolute;
+  right: 1.25em;
+  bottom: 1.05em;
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  padding: .18em .65em;
+  border-radius: .3em;
+  background: linear-gradient(var(--vinyl-paper), var(--vinyl-paper-2));
+  box-shadow: 0 0 0 .07em var(--vinyl-gold), 0 .12em .25em #0e1d3655;
+  color: #304e7f;
+  font: 700 .85em/1.3 var(--vinyl-print);
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+.ks-vinyl-led {
+  width: .5em;
+  height: .5em;
+  border-radius: 50%;
+  background: #cfc6b2;
+  box-shadow: inset 0 .04em .06em #0003;
+  transition: background .5s, box-shadow .5s;
+}
+.ks-vinyl[data-playing="true"] .ks-vinyl-led { background: #f0b74e; box-shadow: 0 0 .45em #f5bf5acc; }
+.ks-vinyl-knob { display: none; }
+
+/* ---------- Folded: a mini deck ---------- */
+.ks-vinyl-mini {
+  position: relative;
+  display: block;
+  padding: 7px 8px 10px;
+  border: 1px solid var(--vinyl-rule);
+  border-radius: 14px;
+  background: linear-gradient(var(--vinyl-paper), var(--vinyl-paper-2));
+  box-shadow: 0 1px 0 #fff inset, 0 6px 18px #233d5c24;
+  font-size: 3.4px;
+  transition: transform .3s cubic-bezier(.2, .8, .25, 1.2), box-shadow .3s;
+}
+.ks-vinyl-mini:hover { transform: translateY(-2px); box-shadow: 0 1px 0 #fff inset, 0 10px 24px #233d5c30; }
+.ks-vinyl-mini:active { transform: scale(.97); }
+.ks-vinyl[data-open="true"] .ks-vinyl-mini { visibility: hidden; }
+.ks-vinyl-mini .ks-vinyl-plinth { border-radius: 2.2em; }
+.ks-vinyl-mini .ks-vinyl-plinth::before { inset: .9em; border-width: .22em; border-radius: 1.6em; }
+.ks-vinyl-mini-note {
+  position: absolute;
+  right: 5px;
+  top: 0;
+  color: var(--vinyl-gold-dark);
+  font: 700 13px/1 var(--vinyl-print);
+  opacity: 0;
+  pointer-events: none;
+}
+.ks-vinyl[data-playing="true"] .ks-vinyl-mini-note { animation: ks-vinyl-note 2.8s ease-out infinite; }
+@keyframes ks-vinyl-note {
+  0% { opacity: 0; transform: translate(0, 6px) rotate(-8deg); }
+  25% { opacity: .85; }
+  100% { opacity: 0; transform: translate(8px, -12px) rotate(12deg); }
+}
+
+/* ---------- Open: the full deck, laid out like a page of the book ---------- */
+.ks-vinyl-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: min(316px, calc(100vw - 28px));
+  max-height: calc(100dvh - var(--ks-vinyl-top, 0px) - 28px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 14px 18px 16px;
+  border: 1px solid #d8d3c7;
+  border-radius: 12px;
+  background-color: var(--vinyl-paper);
+  background-image: linear-gradient(95deg, #d5cbbc13, transparent 9%, transparent 91%, #c8bda719);
+  box-shadow: 0 1px #fffdf9, 0 2px #d6cfbf, 0 3px #faf6eb, 0 4px #cfc7b4, 0 16px 40px #1f3a5c2e;
+  transform-origin: 30px 24px;
+  scrollbar-width: thin;
+  scrollbar-color: #d6cdb9 transparent;
+}
+.ks-vinyl-top { display: flex; align-items: center; justify-content: space-between; padding-bottom: 8px; border-bottom: 1px solid var(--vinyl-rule); }
+.ks-vinyl-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: #304e7f;
+  font: 700 16px/1.3 var(--vinyl-print);
+  letter-spacing: .16em;
+}
+.ks-vinyl-heading::before {
+  content: "";
+  width: 3px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(var(--vinyl-gold-light), var(--vinyl-gold));
+}
+.ks-vinyl-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--vinyl-muted);
+  transition: background .2s, color .2s, transform .15s;
+}
+.ks-vinyl-icon:hover { background: var(--vinyl-soft); color: var(--vinyl-ink); }
+.ks-vinyl-icon:active { transform: scale(.92); }
+.ks-vinyl svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ks-vinyl :is(.ks-vinyl-fold svg, .ks-vinyl-pick svg path, .ks-vinyl-wave, .ks-vinyl-mute) { fill: none; }
+/* The deck rests on the reader's blue desk. */
+.ks-vinyl-stage {
+  display: grid;
+  place-items: center;
+  margin: 12px 0 10px;
+  padding: 14px 0 18px;
+  border-radius: 10px;
+  background:
+    radial-gradient(80% 70% at 50% 35%, #f4f8fd, transparent 70%),
+    linear-gradient(#e6eef8, #d9e4f2);
+  box-shadow: inset 0 0 0 1px #cfdbea;
+  font-size: 12px;
+}
+.ks-vinyl-now { text-align: center; }
+.ks-vinyl-scene {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 3px;
+  color: var(--vinyl-gold-dark);
+  font: 600 11.5px/1.6 var(--vinyl-print);
+  letter-spacing: .14em;
+}
+.ks-vinyl-scene::before, .ks-vinyl-scene::after { content: ""; width: 18px; height: 1px; background: var(--vinyl-gold); opacity: .7; }
+.ks-vinyl-title { margin: 0; color: var(--vinyl-ink); font: 700 19px/1.35 var(--vinyl-print); letter-spacing: .04em; }
+.ks-vinyl-artist { margin: 3px 0 0; color: var(--vinyl-muted); font: italic 12.5px/1.5 var(--vinyl-print); }
+.ks-vinyl-progress, .ks-vinyl-volume { display: flex; align-items: center; gap: 8px; }
+.ks-vinyl-progress { margin-top: 12px; }
+.ks-vinyl-time { min-width: 34px; color: #8a8576; font: 12px/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+.ks-vinyl-total { text-align: right; }
+.ks-vinyl input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.ks-vinyl input[type="range"]:disabled { cursor: default; opacity: .6; }
+.ks-vinyl input[type="range"]::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #304e7f var(--ks-vinyl-fill, 0%), #e3dac7 var(--ks-vinyl-fill, 0%));
+}
+.ks-vinyl input[type="range"]::-moz-range-track { height: 3px; border-radius: 3px; background: #e3dac7; }
+.ks-vinyl input[type="range"]::-moz-range-progress { height: 3px; border-radius: 3px; background: #304e7f; }
+.ks-vinyl input[type="range"]::-webkit-slider-thumb {
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  border: 2px solid #fffdf6;
+  border-radius: 50%;
+  background: #304e7f;
+  box-shadow: 0 0 0 1px var(--vinyl-gold), 0 1px 3px #1f3a5c55;
+  appearance: none;
+}
+.ks-vinyl input[type="range"]::-moz-range-thumb { width: 11px; height: 11px; border: 2px solid #fffdf6; border-radius: 50%; background: #304e7f; }
+.ks-vinyl-controls { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 8px 0 6px; }
+/* The play button is a disc of the same navy cloth, with a gold ring. */
+.ks-vinyl-play {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--vinyl-cloth);
+  color: #fffdf6;
+  transition: transform .2s cubic-bezier(.2, .8, .25, 1.4), box-shadow .2s;
+}
+.ks-vinyl-play:hover { transform: scale(1.05); }
+.ks-vinyl-play:active { transform: scale(.95); }
+.ks-vinyl[data-playing="true"] .ks-vinyl-show-play, .ks-vinyl:not([data-playing="true"]) .ks-vinyl-show-pause { display: none; }
+.ks-vinyl-volume { margin-top: 2px; }
+.ks-vinyl-volume .ks-vinyl-icon { width: 32px; height: 32px; }
+.ks-vinyl-mute { display: none; }
+.ks-vinyl[data-muted="true"] .ks-vinyl-mute { display: inline; }
+.ks-vinyl[data-muted="true"] .ks-vinyl-wave { display: none; }
+.ks-vinyl-level-text { min-width: 38px; color: #8a8576; font: 12px/1 Georgia, serif; text-align: right; font-variant-numeric: tabular-nums; }
+/* 陪读导听 reads like the book's own text, under a running-head rule. */
+.ks-vinyl-notes { margin-top: 12px; }
+.ks-vinyl-notes h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  color: #716e65;
+  font: 600 12px/1.4 var(--vinyl-print);
+  letter-spacing: .2em;
+}
+.ks-vinyl-notes h3::after { content: ""; flex: 1; height: 1px; background: var(--vinyl-rule); }
+.ks-vinyl-summary {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: #3f3d38;
+  font: 13.5px/1.8 var(--vinyl-print);
+  text-align: justify;
+}
+.ks-vinyl-summary-open { display: block; }
+.ks-vinyl-status:empty { display: none; }
+.ks-vinyl-status { margin: 8px 0 0; color: #a3453f; font-size: 12.5px; }
+
+/* The track list, grouped by the reading each piece suits. */
+.ks-vinyl-list { margin-top: 12px; padding-top: 4px; border-top: 1px solid var(--vinyl-rule); }
+.ks-vinyl-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 2px 4px;
+  color: var(--vinyl-gold-dark);
+  font: 600 11.5px/1.4 var(--vinyl-print);
+  letter-spacing: .14em;
+}
+.ks-vinyl-group::after { content: ""; flex: 1; height: 1px; background: var(--vinyl-rule); }
+.ks-vinyl-list ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.ks-vinyl-track {
+  position: relative;
+  grid-template-columns: 36px minmax(0, 1fr) 16px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px 5px 5px;
+  background: transparent;
+  text-align: left;
+  transition: background .2s;
+}
+.ks-vinyl-track img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 1px var(--vinyl-gold), 0 0 0 3px #16181d, 0 2px 5px #0003; }
+.ks-vinyl-track-text { display: grid; min-width: 0; }
+.ks-vinyl-track strong { overflow: hidden; color: var(--vinyl-ink); font: 600 13.5px/1.45 var(--vinyl-print); text-overflow: ellipsis; white-space: nowrap; }
+.ks-vinyl-track[aria-current="true"] strong { color: #304e7f; font-weight: 700; }
+.ks-vinyl-track small { overflow: hidden; color: var(--vinyl-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.ks-vinyl-eq { display: none; align-items: end; gap: 2px; height: 13px; }
+.ks-vinyl-track[aria-current="true"] .ks-vinyl-eq { display: flex; }
+.ks-vinyl-eq i { width: 2.5px; height: 30%; border-radius: 2px; background: var(--vinyl-gold-dark); }
+.ks-vinyl[data-playing="true"] .ks-vinyl-track[aria-current="true"] .ks-vinyl-eq i { animation: ks-vinyl-eq .9s ease-in-out infinite alternate; }
+.ks-vinyl-eq i:nth-child(2) { animation-delay: -.3s !important; }
+.ks-vinyl-eq i:nth-child(3) { animation-delay: -.6s !important; }
+@keyframes ks-vinyl-eq { from { height: 25%; } to { height: 100%; } }
+
+/* Inside the reader its generic button rules (.ks-reader button) would win;
+   the doubled class keeps the deck looking the same everywhere. */
+.ks-vinyl.ks-vinyl button { white-space: normal; }
+.ks-vinyl.ks-vinyl button svg { width: 20px; height: 20px; fill: currentColor; stroke: currentColor; stroke-width: 1.6; }
+.ks-vinyl.ks-vinyl :is(.ks-vinyl-fold svg, .ks-vinyl-pick svg path, .ks-vinyl-wave, .ks-vinyl-mute) { fill: none; }
+.ks-vinyl.ks-vinyl .ks-vinyl-mini { display: block; padding: 7px 8px 10px; border: 1px solid var(--vinyl-rule); border-radius: 14px; font-size: 3.4px; }
+.ks-vinyl.ks-vinyl .ks-vinyl-mini, .ks-vinyl.ks-vinyl .ks-vinyl-mini:hover:enabled { background: linear-gradient(var(--vinyl-paper), var(--vinyl-paper-2)); color: var(--vinyl-ink); }
+.ks-vinyl.ks-vinyl .ks-vinyl-icon { display: inline-grid; border: 0; border-radius: 50%; }
+.ks-vinyl.ks-vinyl .ks-vinyl-icon:hover:enabled { background: var(--vinyl-soft); color: var(--vinyl-ink); }
+.ks-vinyl.ks-vinyl .ks-vinyl-pick[aria-expanded="true"] { background: var(--vinyl-soft); color: #304e7f; }
+.ks-vinyl.ks-vinyl .ks-vinyl-play, .ks-vinyl.ks-vinyl .ks-vinyl-play:hover:enabled {
+  display: inline-grid;
+  border: 0;
+  border-radius: 50%;
+  background-color: var(--vinyl-cloth);
+  background-image:
+    radial-gradient(circle at 35% 28%, #ffffff30, transparent 60%),
+    repeating-linear-gradient(92deg, #fff2 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(2deg, #18315540 0 1px, transparent 1px 3px);
+  color: #fffdf6;
+  box-shadow: 0 0 0 2px var(--vinyl-paper), 0 0 0 3px var(--vinyl-gold), 0 6px 14px #1f3a5c4d;
+}
+.ks-vinyl.ks-vinyl .ks-vinyl-play svg { width: 24px; height: 24px; stroke-width: 0; }
+.ks-vinyl.ks-vinyl .ks-vinyl-track { display: grid; gap: 11px; border: 0; border-radius: 8px; }
+.ks-vinyl.ks-vinyl .ks-vinyl-track:hover:enabled { background: #faf5ea; color: inherit; }
+.ks-vinyl.ks-vinyl .ks-vinyl-track[aria-current="true"] { background: var(--vinyl-soft); }
+.ks-vinyl.ks-vinyl .ks-vinyl-more, .ks-vinyl.ks-vinyl .ks-vinyl-more:hover:enabled {
+  display: inline; padding: 0; border: 0; background: none; color: #304e7f; font-size: 12.5px; font-weight: 600;
+}
+/* In the reader it fits the margin beside the book. */
+.ks-vinyl.ks-vinyl[data-place="reader"] .ks-vinyl-mini { font-size: clamp(2.3px, calc((var(--side-space, 96px) - 40px) / 22), 3.4px); }
+
+/* The night paper of the reader. */
+.ks-reader[data-theme="night"] .ks-vinyl {
+  --vinyl-ink: #e6e2d6;
+  --vinyl-muted: #a4b1c4;
+  --vinyl-paper: #222c3b;
+  --vinyl-paper-2: #1c2533;
+  --vinyl-rule: #3a4a61;
+  --vinyl-soft: #2b3a50;
+}
+.ks-reader[data-theme="night"] .ks-vinyl-panel { border-color: #3a4a61; background-image: none; box-shadow: 0 16px 40px #0007; }
+.ks-reader[data-theme="night"] .ks-vinyl-stage { background: radial-gradient(80% 70% at 50% 35%, #34476a, #233148 75%); box-shadow: inset 0 0 0 1px #3a4a61; }
+.ks-reader[data-theme="night"] .ks-vinyl .ks-vinyl-summary { color: #d8d4c8; }
+.ks-reader[data-theme="night"] .ks-vinyl :is(.ks-vinyl-heading, .ks-vinyl-track[aria-current="true"] strong) { color: #f0d9a6; }
+.ks-reader[data-theme="night"] .ks-vinyl.ks-vinyl .ks-vinyl-more { color: #f0d9a6; }
+.ks-reader[data-theme="night"] .ks-vinyl.ks-vinyl .ks-vinyl-track:hover:enabled { background: #26354a; }
+
+/* Phones have no free margin: in the reader the deck sits in the empty first
+   row of the top bar beside the 知乎 logo; on the article page it waits in the
+   bottom-left corner. The open deck docks to the screen edge either way. */
+@media (max-width: 720px) {
+  .ks-vinyl.ks-vinyl .ks-vinyl-mini { padding: 4px 6px 7px; border-radius: 12px; font-size: 2.05px; }
+  .ks-vinyl-mini-note { font-size: 10px; right: 2px; }
+  .ks-vinyl.ks-vinyl[data-place="reader"] { top: 3px; left: 60px; }
+  .ks-vinyl.ks-vinyl[data-place="reader"] .ks-vinyl-mini { font-size: 2.05px; }
+  /* Level with the floating tools on the right, above the sticky answer bar. */
+  .ks-vinyl[data-place="page"] { top: auto; bottom: 3.85rem; left: .68rem; }
+  .ks-vinyl .ks-vinyl-panel { position: fixed; left: 8px; width: min(316px, calc(100vw - 16px)); }
+  .ks-vinyl[data-place="reader"] .ks-vinyl-panel { top: calc(var(--ks-vinyl-top, 0px) + 8px); }
+  .ks-vinyl[data-place="page"] .ks-vinyl-panel { top: auto; bottom: 10px; max-height: calc(100dvh - 80px); transform-origin: 30px 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ks-vinyl-arm, .ks-vinyl-mini, .ks-vinyl-play, .ks-vinyl-led { transition: none; }
+  .ks-vinyl[data-playing="true"] .ks-vinyl-mini-note { animation: none; opacity: .85; }
+  .ks-vinyl[data-playing="true"] .ks-vinyl-track[aria-current="true"] .ks-vinyl-eq i { animation: none; height: 70%; }
+}
+@media (forced-colors: active) {
+  .ks-vinyl-record, .ks-vinyl-label { forced-color-adjust: none; }
+}

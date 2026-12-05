@@ -15,12 +15,10 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-// 高亮当前句: the reading ruler's way of following one sentence at a time (it used to be 跟读).
-async function follow(page, mode = 'sentence') {
-  const toggle = page.locator('.ks-ruler-toggle');
-  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-  await page.locator('#ks-ruler-panel [data-ruler-mode="' + mode + '"]').click();
-  await toggle.click();
+// Marks the sentence being read, as the first ↓ (or the footer's 下一句) does in any style.
+async function follow(page) {
+  if (await page.evaluate(() => CSS.highlights.get('ks-follow-sentence')?.size)) return;
+  await page.locator('.ks-sentence-next').click();
 }
 async function load(context, sample) {
   const url = new URL(entry);
@@ -69,7 +67,7 @@ for (const sample of ['d-opsd', 'su-yang', 'atr', 'lu-xun']) {
       await page.locator('#open-reader').click();
       assert.ok(await page.locator('.ks-sentence-nav').isVisible(), '↑ ↓ are offered in every page style');
       assert.equal(await page.evaluate(() => CSS.highlights.has('ks-follow-sentence')), false,
-        'no sentence is marked until ↑ ↓ or 高亮当前句');
+        'no sentence is marked until ↑ ↓');
       assert.equal(await page.getByRole('button', {name: '彩字批注', exact: true}).getAttribute('aria-pressed'), 'true');
 
       // Rebuild the entire book, tracking each marked UTF-16 interval across page breaks.
@@ -206,7 +204,6 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
     const first = await counter.innerText();
     assert.equal(await activeSentence(page), '');
     await follow(page);
-    assert.equal(await page.locator('#ks-ruler-panel [data-ruler-mode="sentence"]').getAttribute('aria-pressed'), 'true');
     assert.ok(await page.locator('.ks-sentence-nav').isVisible());
     assert.ok(await activeSentence(page));
 
@@ -231,9 +228,10 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
     assert.equal(await plain.getAttribute('aria-pressed'), 'true');
     assert.equal(await annotations.count(), 0);
     assert.equal(await activeSentence(page), selected);
-    await follow(page, 'off');
+    // 阅读尺 is chosen instead of 原文 and takes over from the marked sentence.
+    await page.locator('.ks-ruler-toggle').click();
     assert.equal(await activeSentence(page), '');
-    assert.equal(await plain.getAttribute('aria-pressed'), 'true');
+    assert.equal(await plain.getAttribute('aria-pressed'), 'false');
     await ink.click();
     await layoutSettled(page);
     assert.ok(await annotations.count());
@@ -268,10 +266,12 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
     });
     assert.deepEqual(sourceRange, { source: true, text: selected });
     await page.locator('#open-reader').click();
+    await follow(page);
     assert.ok((await activeSentence(page)).includes(phrase));
     const reopened = await load(context, 'lu-xun');
     await reopened.locator('#open-reader').click();
-    assert.ok((await activeSentence(reopened)).includes(phrase), 'a fresh visit keeps 高亮当前句 and resumes the saved sentence');
+    await follow(reopened);
+    assert.ok((await activeSentence(reopened)).includes(phrase), 'a fresh visit marks the saved sentence again');
   } finally {
     await context.close();
   }

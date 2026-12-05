@@ -99,8 +99,8 @@
   const loadedMedia = new Set();
   const ruler = window.KanshanReaderRuler.create({
     reader, leaves, step, textNodes, textRange, caretAt, offsetWithin, sentenceAt, navigate: navigateToRuler,
-    onMode: mode => setFollowing(mode === 'sentence' || (mode === 'off' && stepping)),
-    canHighlight: !!(window.CSS?.highlights && window.Highlight),
+    // 阅读尺 takes over from a marked sentence; leaving it does not bring that back.
+    onMode: mode => { if (mode !== 'off') stepping = false; setFollowing(mode === 'off' && stepping); },
   });
 
   function notifyCompanion(type, extra = {}) {
@@ -909,7 +909,7 @@
     currentSentence=sentenceAt(anchor);
     // ↑ ↓ and the footer's arrows step through sentences in every page style.
     stepping = false;
-    following = ruler.mode() === 'sentence' && sentences.length > 0;
+    following = false;
     reader.classList.toggle('ks-has-sentences', sentences.length > 0);
     get('.ks-sentence-nav').hidden = !sentences.length;
     const title = document.getElementById('question-title')?.textContent.trim() || '知乎回答';
@@ -989,7 +989,7 @@
   // the first press marks the sentence being read and later presses move it.
   function stepSentence(direction) {
     const mode = ruler.mode();
-    if (mode !== 'off' && mode !== 'sentence') return ruler.move(direction);
+    if (mode !== 'off') return ruler.move(direction);
     if (!sentences.length) return false;
     if (!following) {
       stepping = true;
