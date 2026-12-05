@@ -197,7 +197,8 @@
         if (gesture || !event.isPrimary || event.button !== 0) return;
         // Suppress native image/text dragging beneath a freely moving button.
         event.preventDefault();
-        const box = host.getBoundingClientRect();
+        // A roaming reader button can be well away from its saved dock.
+        const box = handle.getBoundingClientRect();
         gesture = { id: event.pointerId, x: event.clientX, y: event.clientY,
           grabX: event.clientX - box.left, grabY: event.clientY - box.top, moved: false };
         suppressClick = false;

@@ -89,7 +89,7 @@
   right: 0;
   z-index: 2;
   width: min(224px, calc(100vw - 24px));
-  max-height: min(330px, calc(100dvh - 105px));
+  max-height: min(420px, calc(100dvh - 105px));
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 11px;
@@ -125,7 +125,9 @@
 .ks-pet-question { margin: 6px 7px; color: #233b59; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
 .ks-pet-checkin-hint { margin: 8px 7px 12px; color: #52677c; }
 .ks-reader .ks-pet-recall .ks-pet-checkin-done { min-height: 44px; justify-content: center; color: #234e87; background: #e6effa; }
-.ks-reader .ks-pet-customize { border-top: 1px solid #d6e1ed; border-radius: 0; margin-top: 4px; }
+/* The menu reads in four groups: reading, talking, company, settings. */
+.ks-pet-group + .ks-pet-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid #d6e1ed; }
+.ks-pet-group:not(:has(> button:not([hidden]))) { display: none; }
 .ks-pet-customize span { font-size: 20px; }
 .ks-pet-look {
   --preview-base: min(52px, 11dvh);
@@ -184,6 +186,10 @@
   transform-origin: right bottom;
 }
 .ks-reader .ks-pet-dismiss { width: 23px; height: 23px; border: 0; border-radius: 50%; color: #516a85; font-size: 16px; }
+.ks-pet-bubble[data-break] .ks-pet-dismiss {
+  width: auto; min-height: 32px; padding-inline: 8px; border-radius: 8px;
+  color: #234e87; font-size: 13px; font-weight: 600;
+}
 .ks-pet-pop {
   position: absolute;
   right: 42%;

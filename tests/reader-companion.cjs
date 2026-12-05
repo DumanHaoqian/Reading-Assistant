@@ -408,10 +408,20 @@ test('pet settings, timed reminders and page turns work without disrupting book 
     assert.equal(await page.locator('.ks-pet').getAttribute('data-pose'), 'nuzzle');
     await page.locator('.ks-pet[data-pose="read"] .ks-fox[data-book-open]').waitFor();
 
+    // The menu reads in groups: reading, talking, company, settings.
     await pet.click();
+    const groups = await settings.locator('.ks-pet-group').evaluateAll(all => all.map(group =>
+      [group.getAttribute('aria-label'), [...group.children].map(item => item.className.replace('ks-pet-', ''))]));
+    assert.deepEqual(groups, [['读书', ['resume', 'checkin', 'box']], ['对话', ['chat']],
+      ['陪伴', ['break', 'nuzzle', 'reminders']], ['设置', ['customize']]]);
+    assert.equal(await settings.locator('.ks-pet-resume').innerText(), '接着读');
+    assert.match(await settings.locator('.ks-pet-checkin').innerText(), /^考考我/);
+    // 接着读 goes back to the ruler's bookmark; with none yet the ruler shows how to leave one.
     await settings.locator('.ks-pet-resume').click();
-    assert.equal(await page.locator('.ks-follow').getAttribute('aria-pressed'), 'true');
     assert.ok(await settings.isHidden());
+    assert.ok(await page.locator('#ks-ruler-panel').isVisible());
+    assert.equal(await page.locator('.ks-follow').getAttribute('aria-pressed'), 'false');
+    await page.locator('.ks-ruler-toggle').click();
     await pet.click();
     await enableRemindersFromMenu(page);
     await waitForReadingReminder(page);
@@ -726,14 +736,18 @@ test('Kanshan blows a bubble after five seconds on a spread, lets it go on a tur
       return radius();
     };
     const first = await after(650 + 2200 + 150);
+    // The growth curve reaches 88 (of a 192-unit frame) where that fits; docked in
+    // the corner it is scaled to the room in front of his nose.
+    const k = await page.evaluate(() => Number(document.querySelector('.ks-pet .ks-bubble').dataset.full) / 88);
+    assert.ok(k > .4 && k <= 1, `full-size scale: ${k}`);
     const inhaling = await after(300);
     const second = await after(2200 - 300);
     const fifth = await after(3 * 2200);
     const tenth = await after(5 * 2200);
-    assert.ok(Math.abs(first - 20) < .5, `first breath: ${first}`);
+    assert.ok(Math.abs(first - 20 * k) < .5, `first breath: ${first}`);
     assert.equal(inhaling, first, 'the bubble holds its size during the inhale');
-    assert.ok(Math.abs(second - first - 5) < .5, `second breath added ${second - first}`);
-    assert.ok(Math.abs(fifth - 40) < .5 && Math.abs(tenth - 50) < .5, `breaths five and ten: ${fifth}, ${tenth}`);
+    assert.ok(Math.abs(second - first - 5 * k) < .5, `second breath added ${second - first}`);
+    assert.ok(Math.abs(fifth - 40 * k) < .5 && Math.abs(tenth - 50 * k) < .5, `breaths five and ten: ${fifth}, ${tenth}`);
 
     // The near end stays at the corner of the mouth, inside the jaw line.
     const gap = await page.evaluate(() => {
@@ -751,7 +765,18 @@ test('Kanshan blows a bubble after five seconds on a spread, lets it go on a tur
     // About one and three minutes into the spread, the same bubble is still growing.
     const middle = await after(32000);
     const late = await after(113000);
-    assert.ok(middle > tenth && late > middle && late >= 85 && late <= 88, `bubble radii: ${tenth}, ${middle}, ${late}`);
+    assert.ok(middle > tenth && late > middle && late >= 85 * k && late <= 88 * k, `bubble radii: ${tenth}, ${middle}, ${late}`);
+    // Full grown, it hangs in front of his nose, never up over his head, and
+    // stays inside the window.
+    const placed = await page.evaluate(() => {
+      const bubble = document.querySelector('.ks-pet .ks-bubble');
+      const angle = bubble.querySelector('.ks-bubble-body').transform.baseVal.consolidate().matrix;
+      const box = bubble.querySelector('.ks-bubble-film').getBoundingClientRect();
+      return { angle: Math.atan2(angle.b, angle.a) * 180 / Math.PI,
+        inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight };
+    });
+    assert.ok(placed.angle >= -15 && placed.angle <= 96, `bubble direction: ${placed.angle}°`);
+    assert.ok(placed.inside, 'the full bubble stays inside the window');
 
     await page.locator('.ks-next').click();
     assert.equal(await pet.getAttribute('data-dwell'), null, 'a page turn lets the bubble go');

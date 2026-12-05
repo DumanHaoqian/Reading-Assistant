@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <!-- Resolve the character's assets from the project root. -->
+  <base href="../">
+  <title>刘看山跑一圈 · 动作预览</title>
+  <link rel="icon" type="image/webp" href="assets/kanshan/official-idle-poster.webp">
+  <style>
+    :root {
+      --ink: #1f2a37; --muted: #66768a; --line: #d9e2ec; --paper: #fffdf6; --desk: #e8eef5; --accent: #1772f6;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+      color: var(--ink); background: var(--desk);
+    }
+    body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 40px; }
+    header, .controls, .status, .stages, .notes { max-width: 1080px; margin-left: auto; margin-right: auto; }
+    header { margin-bottom: 18px; }
+    h1 { margin: 0 0 6px; font-size: 22px; font-weight: 650; letter-spacing: .01em; }
+    header p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 62em; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 12px; }
+    .controls button, .controls select, .controls label {
+      font: inherit; font-size: 14px; color: var(--ink); background: #fff; border: 1px solid var(--line);
+      border-radius: 8px; padding: 7px 12px; cursor: pointer; line-height: 1.2;
+    }
+    .controls button:hover, .controls label:hover { border-color: #b6c6d8; }
+    .controls button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .controls label { display: inline-flex; gap: 6px; align-items: center; }
+    .controls .rule { width: 1px; height: 22px; background: var(--line); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .status { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-bottom: 14px; min-height: 1.4em; }
+    .status b { color: var(--ink); font-weight: 600; }
+
+    .stages { display: grid; gap: 16px; }
+    .stage-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+    .stage-card h2 { margin: 0; padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+    .stage-card h2 span { font-weight: 400; }
+    .floor {
+      position: relative; overflow: hidden; cursor: crosshair; touch-action: none;
+      background: linear-gradient(var(--paper), var(--paper)) bottom / 100% 26px no-repeat, #f6f8fb;
+    }
+    .floor::after { /* the home spot */
+      content: ""; position: absolute; left: 25%; bottom: 22px; width: 2px; height: 10px; margin-left: -1px;
+      background: #c4d2e0; border-radius: 1px;
+    }
+    .runner {
+      position: absolute; left: 0; bottom: 18px; width: var(--pet-size); height: var(--pet-size);
+      cursor: grab; touch-action: none; will-change: transform; z-index: 1;
+    }
+    .runner:active { cursor: grabbing; }
+    .runner .ks-pet-sprite, .runner svg { display: block; width: 100%; height: 100%; }
+    .notes { margin-top: 18px; font-size: 13px; color: var(--muted); line-height: 1.7; }
+    .notes kbd { font: inherit; font-size: 12px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fff; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>刘看山跑一圈 · 动作预览</h1>
+    <p>看山先用眼睛找到要去的地方，蹲下蓄力、身体后仰，然后起跑。跑起来时脚踩在地上不打滑，越跑越快，身子前倾。到了边上先刹住、转身，再蹬地跑回来。停下时脚底打滑、带起一点灰，身体前后晃一下站稳，喘几口气，回头看你。</p>
+  </header>
+
+  <div class="controls" role="toolbar" aria-label="预览控制">
+    <button type="button" class="primary" data-act="lap">跑一圈</button>
+    <button type="button" data-act="stop">停下</button>
+    <button type="button" data-act="turn">掉头</button>
+    <button type="button" data-act="grab">跑动中拎起</button>
+    <button type="button" data-act="reset">回到原位</button>
+    <span class="rule" aria-hidden="true"></span>
+    <label><input type="checkbox" data-act="mirror">起始朝左</label>
+    <label>换装
+      <select data-act="outfit" aria-label="换装">
+        <option value="original">原样</option><option value="scarf">围巾</option><option value="vest">马甲</option>
+      </select>
+    </label>
+    <label><input type="checkbox" data-act="slow">慢放 ×¼</label>
+    <label><input type="checkbox" data-act="reduce">减少动态效果</label>
+  </div>
+
+  <div class="status" aria-live="polite">
+    <span>默认大小：<b data-phase="0">站着</b></span>
+    <span>300%：<b data-phase="1">站着</b></span>
+  </div>
+
+  <div class="stages">
+    <section class="stage-card"><h2>默认大小（100%）<span>点地面让它跑过去</span></h2>
+      <div class="floor" style="height: 150px">
+        <div class="runner" style="--pet-size: 76px"><span class="ks-pet-sprite"></span></div>
+      </div>
+    </section>
+    <section class="stage-card"><h2>300%<span>按住看山可以拎起来</span></h2>
+      <div class="floor" style="height: 340px">
+        <div class="runner" style="--pet-size: 228px"><span class="ks-pet-sprite"></span></div>
+      </div>
+    </section>
+  </div>
+
+  <p class="notes">
+    快捷键：<kbd>空格</kbd> 跑一圈，<kbd>S</kbd> 停下，<kbd>T</kbd> 掉头，<kbd>G</kbd> 跑动中拎起，<kbd>0</kbd> 回到原位，<kbd>M</kbd> 起始朝向，<kbd>/</kbd> 慢放。
+    把指针停在它前方的地面上，看山会在跟前刹住，抬头看指针，指针挪开后接着跑。
+    身体、眼睛和服装来自官方待机第一帧。两只爪子从这一帧上分出来，跑步时和腿交替前后摆，脚底始终贴地。
+  </p>
+
+  <script src="assets/kanshan/official-frames.js"></script>
+  <script>
+    // A local stand-in for pet-appearance.js, so trying outfits here never
+    // changes the reader's saved preferences.
+    window.KanshanAppearance = { outfit: 'original', mirrored: false, size: 100 };
+  </script>
+  <script src="pet-run.js"></script>
+  <script>
+  (() => {
+    'use strict';
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    // The checkbox can force reduced motion on top of the system setting.
+    const reduceMotion = { forced: false, get matches() { return this.forced || reduced.matches; } };
+    const labels = {
+      idle: '站着', notice: '眼睛先找目标', flip: '转身', windup: '蹲下蓄力', run: '跑',
+      skid: '刹车打滑', settle: '前后晃一下站稳', after: '喘气，回头看你', peek: '抬头看指针',
+      held: '被拎起来，腿还在蹬', fall: '落下', fade: '淡出淡入（减少动态效果）',
+    };
+    const runners = Array.from(document.querySelectorAll('.floor'), (stage, i) =>
+      window.KanshanRun.attach({
+        host: stage.querySelector('.runner'), stage, id: 'ks-run-' + i, reduceMotion,
+        onPhase: mode => { document.querySelector(`[data-phase="${i}"]`).textContent = labels[mode] || mode; },
+      }));
+    const all = fn => runners.forEach(fn);
+
+    function act(name) {
+      if (name === 'lap') all(r => r.lap());
+      else if (name === 'stop') all(r => r.stop());
+      else if (name === 'turn') all(r => r.turn());
+      else if (name === 'reset') all(r => r.reset());
+      else if (name === 'grab') {
+        // Start running if he is standing, then lift him mid-stride.
+        const idle = runners.every(r => !r.running || r.mode === 'after');
+        if (idle) all(r => r.lap());
+        setTimeout(() => all(r => r.grabFor(1300)), (idle ? 1100 : 0) / (slow ? .25 : 1));
+      }
+    }
+    let slow = false;
+    document.querySelector('.controls').addEventListener('click', event => {
+      const name = event.target.closest('button[data-act]')?.dataset.act;
+      if (name) act(name);
+    });
+    document.querySelector('.controls').addEventListener('change', event => {
+      const name = event.target.dataset.act;
+      if (name === 'mirror') all(r => { r.facing = event.target.checked ? -1 : 1; });
+      else if (name === 'outfit') {
+        window.KanshanAppearance.outfit = event.target.value;
+        document.dispatchEvent(new Event('ks:appearance'));
+      } else if (name === 'slow') {
+        slow = event.target.checked;
+        all(r => { r.timeScale = slow ? .25 : 1; });
+      } else if (name === 'reduce') reduceMotion.forced = event.target.checked;
+    });
+    // Clicking the floor sends both runners to the same place along their floors.
+    document.querySelectorAll('.floor').forEach(stage => stage.addEventListener('click', event => {
+      if (event.target.closest('.runner')) return;
+      const r = stage.getBoundingClientRect();
+      const fraction = (event.clientX - r.left) / r.width;
+      all(runner => runner.runTo(fraction));
+    }));
+    const toggle = selector => {
+      const box = document.querySelector(selector);
+      box.checked = !box.checked;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    document.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.target.matches('select, input')) return;
+      const key = event.key.toLowerCase();
+      if (key === ' ') act('lap');
+      else if (key === 's') act('stop');
+      else if (key === 't') act('turn');
+      else if (key === 'g') act('grab');
+      else if (key === '0') act('reset');
+      else if (key === 'm') toggle('[data-act="mirror"]');
+      else if (key === '/') toggle('[data-act="slow"]');
+      else return;
+      event.preventDefault();
+    });
+    addEventListener('resize', () => all(r => r.relayout()));
+  })();
+  </script>
+</body>
+</html>

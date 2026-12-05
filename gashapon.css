@@ -1,0 +1,167 @@
+/* 看山扭蛋机 in the reader's bottom-left corner. --ks-gacha-u is one Kanshan. */
+.ks-gacha {
+  --ks-gacha-u: 76px;
+  position: absolute;
+  left: clamp(-8px, calc(1vw - 14px), 4px);
+  bottom: 0;
+  width: calc(var(--ks-gacha-u) * 3.2);
+  height: calc(var(--ks-gacha-u) * 2.7);
+  pointer-events: none;
+}
+.ks-gacha[hidden] { display: none; }
+.ks-gacha[data-loading] { visibility: hidden; }
+.ks-gacha > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The capsule rolls out toward the reader, in front of Kanshan. */
+.ks-gacha-front { z-index: 1; }
+.ks-reader .ks-gacha-machine,
+.ks-reader .ks-gacha-machine:hover:enabled,
+.ks-reader .ks-gacha-capsule,
+.ks-reader .ks-gacha-capsule:hover:enabled {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ks-reader .ks-gacha-machine[aria-disabled="true"] { cursor: progress; }
+/* Centred on the capsule; translate (not margin) so hover styles cannot move it. */
+.ks-reader .ks-gacha-capsule,
+.ks-reader .ks-gacha-capsule:hover:enabled {
+  z-index: 2;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.ks-reader .ks-gacha-capsule[hidden] { display: none; }
+.ks-gacha-machine:focus-visible, .ks-gacha-capsule:focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
+
+.ks-gacha-hint {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--ks-gacha-u) * .15);
+  top: var(--ks-gacha-top, 0);
+  width: max-content;
+  max-width: min(260px, calc(100vw - 32px));
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: #2b415c;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 4px 14px #1b2b4030;
+  opacity: 0;
+  transform: translateY(calc(-100% - 2px));
+  transition: opacity .2s, transform .2s;
+  pointer-events: none;
+}
+.ks-gacha-hint:empty { display: none; }
+.ks-gacha-hint[data-shown] { opacity: 1; transform: translateY(calc(-100% - 10px)); }
+
+/* The paper slip that comes out of the capsule. The shadow sits outside the
+   torn-edge mask, which would otherwise clip it. */
+.ks-gacha-slip {
+  --ks-gacha-color: #ffd36e;
+  position: absolute;
+  z-index: 4;
+  left: calc(var(--ks-gacha-u) * .1);
+  bottom: calc(var(--ks-gacha-u) * 1.62);
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 28px));
+  margin: 0;
+  pointer-events: auto;
+  transform: rotate(-1.2deg);
+  filter: drop-shadow(0 10px 18px #1b2b4040) drop-shadow(0 1px 2px #1b2b4038);
+}
+.ks-gacha-slip[hidden] { display: none; }
+.ks-gacha-paper {
+  padding: 24px 22px 18px;
+  color: #3a3226;
+  background: #fffefb;
+  -webkit-mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 51% repeat-x,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 12px 51% repeat-x;
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 12px 51% repeat-x,
+    conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 12px 51% repeat-x;
+}
+.ks-gacha-slip-tape {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 76px;
+  height: 18px;
+  margin-left: -38px;
+  border-radius: 2px;
+  background: var(--ks-gacha-color);
+  opacity: .85;
+  transform: rotate(2.5deg);
+}
+.ks-gacha-slip-meta {
+  margin: 2px 0 8px;
+  color: #9a8c71;
+  font-size: 12px;
+  letter-spacing: .02em;
+}
+.ks-gacha-slip-text {
+  max-height: min(42vh, 270px);
+  overflow: auto;
+  margin: 0;
+  /* Ruled like a slip of notepaper, the rules scrolling with the text. */
+  background: repeating-linear-gradient(#0000 0 29px, #efe4cc 29px 30px) local;
+  font-family: var(--print, "Songti SC", "SimSun", serif);
+  font-size: 17px;
+  line-height: 30px;
+  overflow-wrap: anywhere;
+}
+.ks-gacha-slip-source {
+  margin: 10px 0 14px;
+  color: #8a7c63;
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: right;
+}
+.ks-gacha-slip-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ks-reader .ks-gacha-slip-actions button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #d9ccb2;
+  border-radius: 999px;
+  background: #fffaf0;
+  color: #5b4d36;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.ks-reader .ks-gacha-slip-actions .ks-gacha-keep { border-color: #2b415c; background: #2b415c; color: #fff; }
+.ks-reader .ks-gacha-slip-actions button[hidden] { display: none; }
+.ks-gacha-slip-actions button:focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
+
+/* Leave room for the machine, and the reading box beside it (which measures
+   itself into --ks-corner-room), next to the page counter. */
+.ks-reader .ks-footer:has(.ks-gacha:not([hidden])) {
+  padding-left: max(var(--ks-corner-room, calc(clamp(56px, var(--ks-book-pet-size, 76px), 114px) * 1.25)), calc(var(--side-space, 0px) - 14px), calc((100% - 1270px) / 2 - 14px));
+}
+@media (max-width: 700px) {
+  .ks-gacha { left: 6px; }
+  .ks-reader .ks-footer:has(.ks-gacha:not([hidden])) { padding-left: 80px; }
+  /* A large Kanshan docked in the footer leaves the controls no room for it. */
+  .ks-reader .ks-footer:has(.ks-pet[data-large]:not([data-positioned])) > .ks-gacha { display: none; }
+  .ks-reader .ks-footer:has(.ks-gacha:not([hidden])):has(.ks-pet[data-large]:not([data-positioned])) { padding-left: 7px; }
+}
+@media (max-width: 335px) {
+  .ks-reader .ks-footer:has(.ks-gacha:not([hidden])):has(.ks-pet[data-large]:not([data-positioned])) { padding-left: 3px; }
+}
+@media (forced-colors: active) {
+  .ks-gacha > canvas { forced-color-adjust: none; }
+}

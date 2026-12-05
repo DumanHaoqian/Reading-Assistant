@@ -253,3 +253,38 @@ test('the offline article paints a percentage at its source offset after reflow 
     assert.equal((await checkWord())[1], 'strong');
   } finally { await page.close(); }
 });
+
+test('Kanshan\'s 接着读 returns to the bookmark like the ruler\'s own, and without one opens the ruler to show how', async () => {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+  try {
+    await openArticle(page);
+    const pet = page.locator('.ks-reader .ks-pet-button'), menu = page.locator('.ks-pet-panel');
+    const resume = menu.locator('.ks-pet-resume');
+    await pet.click();
+    assert.match(await resume.getAttribute('title'), /还没有书签/);
+    await resume.click();
+    assert.ok(await menu.isHidden());
+    assert.ok(await page.locator('#ks-ruler-panel').isVisible(), 'the ruler panel says how to leave a bookmark');
+    assert.ok(await page.locator('.ks-ruler-toggle').evaluate(el => el === document.activeElement));
+
+    await page.locator('#ks-ruler-panel').getByRole('button', {name: '四色', exact: true}).click();
+    await page.locator('.ks-ruler-toggle').click();
+    const original = page.locator('.ks-leaf p').filter({hasText: '这里说明一下'});
+    const mark = await wordPosition(original, '说明');
+    await page.mouse.click(mark.x, mark.y);
+    // Even with the ruler switched off, going back turns it on to mark the sentence.
+    await mode(page, '关闭');
+    await page.locator('.ks-next').click();
+    assert.equal(await original.count(), 0);
+    await pet.click();
+    assert.equal(await resume.getAttribute('title'), '这里说明一下');
+    await resume.click();
+    await original.waitFor();
+    assert.ok(await menu.isHidden());
+    assert.ok(await pet.evaluate(el => el === document.activeElement), 'focus stays with Kanshan');
+    assert.equal(await page.locator('.ks-ruler-toggle').getAttribute('data-active'), 'true');
+    const target = await wordPosition(original, '说明');
+    const grip = await handle(page).boundingBox();
+    assert.ok(Math.abs(grip.y + grip.height / 2 - target.y) < 17, 'the bookmarked sentence is the marked one');
+  } finally { await page.close(); }
+});

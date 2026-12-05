@@ -16,6 +16,8 @@ robocopy "%sourceDir%\assets" "%appDir%\assets" /E /XJ /IS /IT /R:1 /W:1 /NJH /N
 if errorlevel 8 goto :failed
 robocopy "%sourceDir%" "%appDir%" *.js *.css index.html home.html /IS /IT /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
 if errorlevel 8 goto :failed
+robocopy "%sourceDir%\scripts" "%appDir%\scripts" kanshan_server.py kanshan_agent.md kanshan_zhihu.py /IS /IT /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
+if errorlevel 8 goto :failed
 if not exist "%menuDir%\" mkdir "%menuDir%" || goto :failed
 rem Encode spaces, Chinese characters, and URI-reserved characters in the file URL.
 powershell.exe -NoLogo -NoProfile -Command "$ErrorActionPreference='Stop'; $url=([uri]::new((Join-Path $env:appDir 'index.html'))).AbsoluteUri; $entry='URL='+$url; if ([IO.File]::Exists($env:shortcut)) { if ([IO.File]::ReadAllLines($env:shortcut) -cnotcontains $entry) { throw 'Reading Assistant.url already belongs to a different application.' } } else { [IO.File]::WriteAllLines($env:shortcut,@('[InternetShortcut]',$entry),[Text.Encoding]::ASCII) }"

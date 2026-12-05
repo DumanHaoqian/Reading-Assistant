@@ -23,12 +23,23 @@
     <section class="ks-pet-panel" id="ks-pet-panel" aria-labelledby="ks-pet-heading" hidden>
       <h2 class="ks-pet-heading" id="ks-pet-heading">刘看山陪读</h2>
       <div class="ks-pet-menu">
-      <button type="button" class="ks-pet-resume">接着这句读</button>
-      <button type="button" class="ks-pet-checkin" aria-controls="ks-pet-recall">读后自查<span aria-hidden="true">›</span></button>
+      <div class="ks-pet-group" role="group" aria-label="读书">
+      <button type="button" class="ks-pet-resume">接着读</button>
+      <button type="button" class="ks-pet-checkin" aria-controls="ks-pet-recall">考考我<span aria-hidden="true">›</span></button>
+      <button type="button" class="ks-pet-box" title="看山按你喜欢的句子，挑一篇知乎文章装进盲盒" hidden>打开阅读盲盒</button>
+      </div>
+      <div class="ks-pet-group" role="group" aria-label="对话">
+      <button type="button" class="ks-pet-chat" aria-controls="ks-agent-chat" hidden>和看山聊聊<span aria-hidden="true">›</span></button>
+      </div>
+      <div class="ks-pet-group" role="group" aria-label="陪伴">
+      <button type="button" class="ks-pet-break">陪我歇一下</button>
       <button type="button" class="ks-pet-nuzzle">摸摸头</button>
       <button type="button" class="ks-pet-reminders" aria-pressed="false" title="超过本页预计阅读时间两分钟时提醒一次">
         <span class="ks-pet-option-label">专注提醒</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
+      </div>
+      <div class="ks-pet-group" role="group" aria-label="设置">
       <button type="button" class="ks-pet-customize" aria-controls="ks-pet-appearance">设置刘看山<span aria-hidden="true">›</span></button>
+      </div>
       </div>
       <div class="ks-pet-recall" id="ks-pet-recall" hidden>
         <p class="ks-pet-question" tabindex="-1"></p>
@@ -72,9 +83,11 @@
 
   let reminders = preference('reminders') === 'true';
   const petAppearance = window.KanshanAppearance;
-  let reading = false, contentsOpen = false, turnSerial = 0;
+  let reading = false, contentsOpen = false, agentOpen = false, turnSerial = 0;
   let signature = null, elapsed = 0, startedAt = null, notified = false, blowing = false;
   let clockTimer, blowTimer, promptTimer, poseTimer, blinkTimer, position;
+  let roaming, stillBreak = false;
+  const dismiss = find('dismiss');
   // Foreground time on one spread. After a few settled seconds Kanshan lowers
   // the book and blows a bubble; at the deadline it pops and he looks back at
   // the page. With 专注提醒 on he then suggests picking up the sentence again.
@@ -141,7 +154,7 @@
     appearance.hidden = view !== appearance;
     recall.hidden = view !== recall;
     panel.scrollTop = 0;
-    find('heading').textContent = view === appearance ? '设置刘看山' : view === recall ? '读后自查' : '刘看山陪读';
+    find('heading').textContent = view === appearance ? '设置刘看山' : view === recall ? '考考我' : '刘看山陪读';
     position?.refresh();
     if (view === appearance) {
       // Keep repeated +/- clicks under the pointer as the character changes size.
@@ -218,7 +231,7 @@
   // deadline even when the bubble only started part-way through it.
   function syncClock() {
     stopClock();
-    if (!reading || notified || document.hidden || !panel.hidden || contentsOpen) {
+    if (!reading || notified || document.hidden || !panel.hidden || contentsOpen || agentOpen || pet.hasAttribute('data-resting')) {
       settleBubble();
       return;
     }
@@ -251,7 +264,7 @@
     // Wait for the pop and the glance down at the book before speaking.
     clearTimeout(promptTimer);
     promptTimer = setTimeout(() => {
-      if (reading && reminders && notified && !document.hidden && panel.hidden && !contentsOpen) showReminder();
+      if (reading && reminders && notified && !document.hidden && panel.hidden && !contentsOpen && !agentOpen && !pet.hasAttribute('data-resting')) showReminder();
     }, reduceMotion.matches ? 0 : promptDelay);
   }
   // A new page, or a fresh start after changing the reminder setting.
@@ -277,14 +290,61 @@
     status.textContent = '我们接着这句读吧';
     position?.refresh();
   }
+  function setResting(active) {
+    pet.toggleAttribute('data-resting', active);
+    syncClock();
+  }
+  function endBreak() {
+    roaming?.cancel();
+    if (!stillBreak) return;
+    stillBreak = false;
+    hideReminder();
+    delete bubble.dataset.break;
+    dismiss.textContent = '×';
+    dismiss.title = '收起气泡';
+    dismiss.setAttribute('aria-label', dismiss.title);
+    setResting(false);
+  }
+  find('break').addEventListener('click', () => {
+    setPanel(false);
+    if (roaming?.start('break')) return;
+    // Reduced motion or a crowded screen can use a stationary reading break.
+    stillBreak = true;
+    setResting(true);
+    bubble.dataset.break = '';
+    status.textContent = '歇一会儿';
+    dismiss.textContent = '继续阅读';
+    dismiss.title = '继续阅读';
+    dismiss.setAttribute('aria-label', dismiss.title);
+    bubble.hidden = false;
+    position?.refresh();
+    dismiss.focus({preventScroll: true});
+  });
+  // The capsule machine asks Kanshan to run over and turn its knob. On success
+  // detail.runner steers him there; otherwise the machine turns by itself.
+  pet.addEventListener('ks:errand', ({detail}) => {
+    if (!reading || document.hidden || contentsOpen || agentOpen) return;
+    if (!panel.hidden) setPanel(false, false);
+    endBreak();
+    hideReminder();
+    if (roaming?.start('errand', detail)) detail.runner = roaming.errand;
+  });
+  document.addEventListener('ks:source-located', ({detail}) => {
+    if (!reading || document.hidden || !panel.hidden || contentsOpen || agentOpen) return;
+    endBreak();
+    roaming?.start('source', detail?.side);
+  });
   function setPanel(open, returnFocus = true) {
     panel.hidden = !open;
+    if (open) endBreak();
     showPanelView(menu);
     button.setAttribute('aria-expanded', String(open));
     if (open) {
       hideReminder();
       play('wave', 700);
-      find('resume').disabled = reader.querySelector('.ks-follow').disabled;
+      // 接着读 goes back to the reading ruler's bookmark; its title quotes the sentence.
+      const saved = reader.querySelector('.ks-ruler-resume');
+      find('resume').title = saved && !saved.disabled ? saved.title : '还没有书签：打开阅读尺，点一句正文就能记住读到哪';
       panel.querySelector('button:enabled').focus({preventScroll: true});
     } else {
       if (returnFocus) button.focus({preventScroll: true});
@@ -293,7 +353,21 @@
     syncClock();
   }
 
-  button.addEventListener('click', () => setPanel(panel.hidden));
+  button.addEventListener('click', () => {
+    endBreak();
+    if (panel.hidden && window.KanshanReaderAgent?.activatePet()) return;
+    setPanel(panel.hidden);
+  });
+  find('chat').addEventListener('click', () => {
+    setPanel(false, false);
+    window.KanshanReaderAgent?.openChat();
+  });
+  pet.addEventListener('ks:pet-menu', () => setPanel(true));
+  pet.addEventListener('ks:agent-panel', event => {
+    agentOpen = event.detail.open;
+    if (agentOpen) { endBreak(); hideReminder(); }
+    syncClock();
+  });
   remindersButton.addEventListener('click', () => {
     reminders = !reminders;
     save('reminders', reminders);
@@ -302,11 +376,23 @@
     renderReminderPreference();
     syncClock();
   });
+  // The same as the reading ruler's 接着读: back to the bookmarked sentence, marked.
+  // Without a bookmark the ruler's own panel shows how to leave one.
   find('resume').addEventListener('click', () => {
-    setPanel(false);
-    const follow = reader.querySelector('.ks-follow');
-    if (follow.getAttribute('aria-pressed') !== 'true') follow.click();
-    follow.focus({preventScroll: true});
+    setPanel(false, false);
+    const saved = reader.querySelector('.ks-ruler-resume');
+    if (saved && !saved.disabled) {
+      saved.click();
+      button.focus({preventScroll: true});
+      return;
+    }
+    const ruler = reader.querySelector('.ks-ruler-toggle');
+    if (ruler.getAttribute('aria-expanded') !== 'true') ruler.click();
+    ruler.focus({preventScroll: true});
+  });
+  find('box').addEventListener('click', () => {
+    setPanel(false, false);
+    window.KanshanReadingBox?.open();
   });
   find('nuzzle').addEventListener('click', () => {
     setPanel(false);
@@ -315,7 +401,8 @@
       poseTimer = setTimeout(rest, 1150);
     } else play('nuzzle', 1150);
   });
-  find('dismiss').addEventListener('click', () => {
+  dismiss.addEventListener('click', () => {
+    if (stillBreak) { endBreak(); return; }
     hideReminder();
     rest();
   });
@@ -338,7 +425,10 @@
     event.stopPropagation();
   });
   reader.addEventListener('cancel', event => {
-    if (!panel.hidden) {
+    if (pet.hasAttribute('data-resting')) {
+      event.preventDefault();
+      endBreak();
+    } else if (!panel.hidden) {
       event.preventDefault();
       if (!menu.hidden) setPanel(false);
       else backToMenu();
@@ -362,13 +452,15 @@
         rest();
         break;
       case 'close':
-        restartClock();
         reading = false;
+        endBreak();
+        restartClock();
         hideReminder();
         setPanel(false, false);
         break;
       case 'turn': {
         if (!reading) break;
+        endBreak();
         const hadBubble = !bubble.hidden;
         hideReminder();
         // Removing the bubble in the same task as the turn lets it deflate as the paw moves in.
@@ -381,16 +473,21 @@
         break;
       }
       case 'page':
-        if (reading && signature !== detail.signature) { setPage(detail); syncClock(); }
+        if (reading && signature !== detail.signature) { endBreak(); setPage(detail); syncClock(); }
         break;
       case 'contents':
         contentsOpen = detail.open;
+        if (contentsOpen) endBreak();
         syncClock();
         break;
     }
   });
   reduceMotion.addEventListener('change', () => { stopPreviewHop(); rest(); });
-  document.addEventListener('visibilitychange', () => { syncClock(); rest(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) endBreak();
+    syncClock();
+    rest();
+  });
   let lastGreeting = -Infinity;
   function greet() {
     if (reading || performance.now() - lastGreeting < 4000) return;
@@ -405,7 +502,7 @@
     let stroke = null, lastRub = -Infinity;
     handle.addEventListener('pointerleave', () => { stroke = null; });
     handle.addEventListener('pointermove', event => {
-      if (event.buttons || event.pointerType === 'touch' || reduceMotion.matches || !panel.hidden || !bubble.hidden) {
+      if (event.buttons || event.pointerType === 'touch' || reduceMotion.matches || !panel.hidden || !bubble.hidden || pet.hasAttribute('data-resting')) {
         stroke = null;
         return;
       }
@@ -434,10 +531,14 @@
   }
 
   const updateGaze = window.KanshanCharacter.attach({ source, pet, reduceMotion });
+  roaming = window.KanshanReaderRun?.attach({pet, button, onChange: setResting});
   position = window.KanshanPosition.attach({
     source, pet, button, onMove: updateGaze,
     onDragStart(host) {
-      if (host === pet && !panel.hidden) setPanel(false, false);
+      if (host === pet) {
+        endBreak();
+        if (!panel.hidden) setPanel(false, false);
+      }
     },
   });
   renderReminderPreference();

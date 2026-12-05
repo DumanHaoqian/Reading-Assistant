@@ -19,4 +19,8 @@ copy_site() {
     cp -R "$source_dir/assets/." "$1/assets/"
     cp "$source_dir"/*.js "$source_dir"/*.css "$1/"
     cp "$source_dir/index.html" "$source_dir/home.html" "$1/"
+    mkdir -p "$1/scripts"
+    for name in kanshan_server.py kanshan_agent.md kanshan_zhihu.py; do
+        cp "$source_dir/scripts/$name" "$1/scripts/" || return 1
+    done
 }

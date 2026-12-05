@@ -1,0 +1,34 @@
+.ks-reader .ks-pet-button { position: relative; }
+.ks-pet-run-layer {
+  display: none;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--ks-book-pet-size);
+  height: var(--ks-book-pet-size);
+  pointer-events: none;
+  opacity: 0;
+}
+.ks-reader .ks-pet[data-roaming] > .ks-pet-button {
+  left: var(--ks-run-x, 0px);
+  top: var(--ks-run-y, 0px);
+}
+.ks-pet[data-roaming] .ks-pet-run-layer {
+  display: block;
+  opacity: 1;
+  transition: opacity .14s linear;
+}
+.ks-pet[data-roaming] .ks-pet-sprite { opacity: 0; transition: opacity .14s linear; }
+.ks-pet:is([data-run-phase="stow"], [data-run-phase="return"]) .ks-pet-sprite { opacity: 1; }
+.ks-pet:is([data-run-phase="stow"], [data-run-phase="return"]) .ks-pet-run-layer { opacity: 0; }
+.ks-pet[data-run-phase="stow"] .ks-fox[data-book-open] .ks-fox-book {
+  transform-origin: 99px 146px;
+  animation: ks-stow-book .28s ease-in both;
+}
+.ks-pet[data-run-phase="return"] .ks-fox[data-book-open] .ks-fox-book {
+  transform-origin: 99px 146px;
+  animation: ks-stow-book .18s ease-out reverse both;
+}
+@keyframes ks-stow-book {
+  to { transform: translateY(4px) scaleY(.18); opacity: 0; }
+}

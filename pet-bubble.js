@@ -7,6 +7,11 @@
   // A small bead points forward; a full bubble sags under its own weight and
   // hangs below the nose instead of rising over it.
   const smallAngle = 14, fullAngle = 78;
+  // It always comes out in front of the muzzle: from a little above level to
+  // straight down. Above that the film, drawn behind the head, would rise out
+  // of the top of his head. Where a full bubble does not fit (docked in a
+  // corner, or drawn large), it grows only as big as the room allows.
+  const fan = [-15, 96], minFull = 24;
   // The near edge sits inside the lip, so no background shows between them.
   const inset = .55;
   const maxRadius = 88;
@@ -52,10 +57,10 @@
     const ring = root.querySelector('.ks-bubble-ring');
     const drops = Array.from(root.querySelectorAll('.ks-bubble-drop'));
     const stage = svg.closest('dialog');
-    let lastBounds, targetAngle = fullAngle;
+    let lastBounds, targetAngle = fullAngle, fullRadius = maxRadius;
 
-    // Pick a direction for the entire breath sequence. A large bubble at a
-    // corner may need to float up. Leave space for the expanding ring as well.
+    // Pick a direction and a full size for the entire breath sequence, inside
+    // the stage, leaving space for the ring that widens when it pops.
     function planDirection(matrix) {
       const rect = stage?.getBoundingClientRect();
       const bounds = [Math.max(0, rect?.left ?? 0), Math.max(0, rect?.top ?? 0),
@@ -65,31 +70,33 @@
       lastBounds = key;
       // A stable point halfway through the idle frames avoids steering on a blink.
       const lip = new DOMPoint(132, 95).matrixTransform(matrix);
-      const scale = Math.hypot(matrix.a, matrix.b);
-      const margin = maxRadius * scale * 1.16 + 3;
-      function cost(angle) {
+      const scale = Math.hypot(matrix.a, matrix.b) || 1;
+      // The largest radius whose bubble, centred one radius out along the
+      // angle, stays inside the bounds on every side.
+      function fit(angle) {
         const rad = angle * Math.PI / 180, dx = Math.cos(rad), dy = Math.sin(rad);
-        const x = lip.x + maxRadius * (matrix.a * dx + matrix.c * dy);
-        const y = lip.y + maxRadius * (matrix.b * dx + matrix.d * dy);
-        const overflow = Math.max(0, bounds[0] + margin - x, x + margin - bounds[2],
-          bounds[1] + margin - y, y + margin - bounds[3]);
-        const distance = Math.abs(angle - fullAngle);
-        // Prefer facing out from the muzzle over swinging back across his eyes.
-        return 1000 * overflow + Math.min(distance, 360 - distance) + 360 * Math.max(0, -dx);
+        const sx = (matrix.a * dx + matrix.c * dy) / scale, sy = (matrix.b * dx + matrix.d * dy) / scale;
+        const ring = 1.12, pad = 7;
+        return Math.min(
+          (bounds[2] - pad - lip.x) / (scale * (ring + sx)), (lip.x - pad - bounds[0]) / (scale * (ring - sx)),
+          (bounds[3] - pad - lip.y) / (scale * (ring + sy)), (lip.y - pad - bounds[1]) / (scale * (ring - sy)));
       }
-      targetAngle = fullAngle;
-      let best = cost(fullAngle);
-      if (!best) return;
-      for (let angle = -180; angle <= 180; angle += 3) {
-        const score = cost(angle);
-        if (score < best) { best = score; targetAngle = angle; }
+      // As large as possible up to full size, then as close to hanging as possible.
+      let best = -Infinity;
+      for (let angle = fan[0]; angle <= fan[1]; angle += 2) {
+        const room = Math.min(maxRadius, fit(angle));
+        const score = room - .12 * Math.abs(angle - fullAngle);
+        if (score > best) { best = score; targetAngle = angle; fullRadius = room; }
       }
+      fullRadius = Math.max(minFull, Math.min(maxRadius, fullRadius));
+      root.dataset.full = fullRadius.toFixed(1);
     }
 
-    // radius: half the reach from the lip. stretch > 1 narrows the sides while
+    // radius: half the reach from the lip, on a 0..maxRadius growth curve that
+    // is scaled to the room in front of him. stretch > 1 narrows the sides while
     // air is pushed in, so the far end never retreats. pop: 0..1 of a burst.
-    function draw(anchor, { radius = 0, stretch = 1, pop = null } = {}) {
-      if (!anchor || (radius < .05 && pop === null)) {
+    function draw(anchor, { radius: grown = 0, stretch = 1, pop = null } = {}) {
+      if (!anchor || (grown < .05 && pop === null)) {
         root.setAttribute('display', 'none');
         return;
       }
@@ -97,10 +104,11 @@
       const matrix = svg.getScreenCTM();
       if (matrix) planDirection(matrix);
       const pixelsPerUnit = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
+      const radius = grown * fullRadius / maxRadius;
       const rx = radius, ry = radius / stretch;
       // Turn towards open space while the bubble is still a bead. Once large,
       // it grows along that direction instead of swinging from side to side.
-      const sag = Math.min(1, radius / (maxRadius * .32));
+      const sag = Math.min(1, grown / (maxRadius * .32));
       const angle = smallAngle + (targetAngle - smallAngle) * sag;
       const direction = [Math.cos(angle * Math.PI / 180), Math.sin(angle * Math.PI / 180)];
       const px = 1 / Math.max(.05, pixelsPerUnit);

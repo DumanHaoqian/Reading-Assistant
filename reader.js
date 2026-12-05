@@ -35,6 +35,7 @@
         <span class="ks-sentence-nav" role="group" aria-label="逐句移动" hidden>
           <button class="ks-sentence-prev" aria-label="上一句" aria-keyshortcuts="ArrowUp" title="上一句（↑）">${icon('M12 20V4 M5 11 L12 4 L19 11')}</button>
           <button class="ks-sentence-next" aria-label="下一句" aria-keyshortcuts="ArrowDown" title="下一句（↓）">${icon('M12 4V20 M5 13 L12 20 L19 13')}</button>
+          <button class="ks-sentence-save" aria-label="收藏这句" aria-pressed="false" title="收藏这句，之后可以从扭蛋机里抽出来">${icon('M7 4h10v16l-5-3.6L7 20z')}</button>
         </span>
       </div>
       <div class="ks-font" role="group" aria-label="阅读字号"><span>字号</span>
@@ -42,7 +43,12 @@
         <output aria-label="当前字号"></output>
         <button class="ks-larger" aria-label="增大字号" aria-keyshortcuts="+" title="增大字号（+）">+</button></div>
     </footer>
-    <div class="ks-body ks-probe" aria-hidden="true"></div>`;
+    <div class="ks-body ks-probe" aria-hidden="true"></div>
+    <div class="ks-select-bar" role="group" aria-label="选中的句子" hidden>
+      <button type="button" class="ks-like-chip" title="喜欢的句子会放进阅读盲盒，看山按它们给你挑文章" hidden></button>
+      <button type="button" class="ks-save-chip" hidden></button>
+      <button type="button" class="ks-discuss-chip" title="让刘看山在知乎找讨论这句话的回答和文章" hidden>找相关讨论</button>
+    </div>`;
   document.body.append(reader);
   window.ReaderStyleControls.mount(reader);
   const get = selector => reader.querySelector(selector);
@@ -80,6 +86,17 @@
   const segmenter = typeof Intl.Segmenter === 'function'
     ? new Intl.Segmenter('zh', {granularity:'sentence'}) : null;
   const followHighlight = 'ks-follow-sentence';
+  const quoteHighlight = 'ks-cited-quote';
+  const savedHighlight = 'ks-saved-sentence';
+  const collection = window.KanshanCollection;
+  const saveChip = get('.ks-save-chip'), saveButton = get('.ks-sentence-save');
+  const selectBar = get('.ks-select-bar'), discussChip = get('.ks-discuss-chip'), likeChip = get('.ks-like-chip');
+  const likes = window.KanshanLikes, likedHighlight = 'ks-liked-sentence';
+  const discussHighlight = 'ks-discussed-sentence';
+  // The sentence sent to 找相关讨论: where the reader continues after the chat.
+  let discussion = null, discussionTimer;
+  let bookTitle = '', bookAuthor = '', chipSentences = [], chipTimer;
+  let citation = null, citationTimer, selectedCitationRange;
   const loadedMedia = new Set();
   const ruler = window.KanshanReaderRuler.create({
     reader, leaves, step, textNodes, textRange, caretAt, offsetWithin, sentenceAt, navigate: navigateToRuler,
@@ -219,6 +236,7 @@
     return (next<0 ? sentences.length : next)+(direction<0 ? -1 : 0);
   }
   function renderFollow(showSource=false) {
+    renderSaveButton();
     if (!window.CSS?.highlights) return;
     CSS.highlights.delete(followHighlight);
     const sentence=sentences[currentSentence];
@@ -248,6 +266,250 @@
     }
     if (ranges.length) CSS.highlights.set(followHighlight,new Highlight(...ranges));
   }
+
+  // ---- Saved sentences -------------------------------------------------------
+  // A reader saves whole sentences, by selecting text or with the bookmark in
+  // 跟读. They feed the capsule machine and get a light underline in the book.
+  function sampleId() {
+    return source?.dataset.sampleId || new URLSearchParams(location.search).get('sample') || 'd-opsd';
+  }
+  function sentenceRecord(index) {
+    const s = sentences[index];
+    return {
+      id: collection.idFor(sampleId(), s.block, s.start), sample: sampleId(),
+      block: s.block, start: s.start, end: s.end,
+      text: blocks[s.block].text.slice(s.start, s.end), title: bookTitle, author: bookAuthor,
+    };
+  }
+  const isSaved = index => collection.has(sentenceRecord(index).id);
+  // Ranges on the visible pages that cover [start, end) of a block.
+  function visibleRanges(block, start, end) {
+    const ranges = [];
+    for (const leaf of leaves.slice(0, step())) {
+      const piece = leaf.querySelector('[data-ks-block="' + block + '"]');
+      if (!piece) continue;
+      const base = Number(piece.dataset.ksOffset);
+      const a = Math.max(start - base, 0), b = Math.min(end - base, piece.textContent.length);
+      if (a < b) ranges.push(textRange(textNodes(piece), a, b));
+    }
+    return ranges;
+  }
+  function renderSaved() {
+    if (!collection || !window.CSS?.highlights || !window.Highlight) return;
+    CSS.highlights.delete(savedHighlight);
+    if (!reader.open) return;
+    const sample = sampleId(), ranges = [];
+    for (const item of collection.list()) {
+      // A record only marks text that still reads the same.
+      if (item.sample !== sample || blocks[item.block]?.text.slice(item.start, item.end) !== item.text) continue;
+      ranges.push(...visibleRanges(item.block, item.start, item.end));
+    }
+    if (ranges.length) CSS.highlights.set(savedHighlight, new Highlight(...ranges));
+  }
+  // ---- 喜欢这句 (阅读盲盒) ---------------------------------------------------------
+  function likeRecord(index) {
+    const s = sentences[index], sample = sampleId();
+    return {
+      id: sample + ':' + s.block + ':' + s.start, sample, block: s.block, start: s.start, end: s.end,
+      text: blocks[s.block].text.slice(s.start, s.end).trim(), title: bookTitle, author: bookAuthor,
+      url: likes.articleUrl(sample),
+    };
+  }
+  function renderLiked() {
+    if (!likes || !window.CSS?.highlights || !window.Highlight) return;
+    CSS.highlights.delete(likedHighlight);
+    if (!reader.open) return;
+    const sample = sampleId(), ranges = [];
+    for (const item of likes.list()) {
+      if (item.sample !== sample || blocks[item.block]?.text.slice(item.start, item.end).trim() !== item.text) continue;
+      ranges.push(...visibleRanges(item.block, item.start, item.end));
+    }
+    if (ranges.length) CSS.highlights.set(likedHighlight, new Highlight(...ranges));
+  }
+  function toggleLiked(indices) {
+    if (!likes || !indices.length) return false;
+    const records = indices.map(likeRecord).filter(record => record.text);
+    const remove = records.every(record => likes.has(record.id));
+    for (const record of records) remove ? likes.unlike(record.id) : likes.like(record);
+    return !remove;
+  }
+  document.addEventListener('ks:likes', renderLiked);
+  // 「在这页试试」: select a sentence on the visible page so the reader can like it.
+  window.KanshanReaderLikes = {
+    trySentence() {
+      if (!reader.open || !sentences.length) return false;
+      // A whole prose sentence: not a heading, a byline or a caption.
+      const visible = sentences.map((s, index) => ({ s, index })).filter(({ s }) => {
+        const text = blocks[s.block].text.slice(s.start, s.end).trim();
+        return text.length >= 16 && /[。！？.!?」”]$/.test(text) && blocks[s.block].node.matches('p,blockquote,li') &&
+          visibleRanges(s.block, s.start, s.end).length;
+      });
+      const pick = visible.find(({ index }) => index === sentenceAt(anchor)) || visible[0];
+      if (!pick) return false;
+      const [range] = visibleRanges(pick.s.block, pick.s.start, pick.s.end);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return true;
+    },
+  };
+  function renderSaveButton() {
+    const saved = following && currentSentence >= 0 && !!collection && isSaved(currentSentence);
+    saveButton.disabled = !collection || !following || currentSentence < 0;
+    saveButton.setAttribute('aria-pressed', String(saved));
+    saveButton.setAttribute('aria-label', saved ? '取消收藏这句' : '收藏这句');
+  }
+  // Every sentence the current selection touches, in reading order.
+  function selectedSentences() {
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed || !selection.toString().trim()) return [];
+    const range = selection.getRangeAt(0);
+    if (!spread.contains(range.commonAncestorContainer)) return [];
+    const found = new Set();
+    for (const piece of spread.querySelectorAll('[data-ks-block]')) {
+      if (!range.intersectsNode(piece)) continue;
+      const base = Number(piece.dataset.ksOffset), block = Number(piece.dataset.ksBlock);
+      const from = base + (piece.contains(range.startContainer) ? offsetWithin(piece, range.startContainer, range.startOffset) : 0);
+      const to = base + (piece.contains(range.endContainer) ? offsetWithin(piece, range.endContainer, range.endOffset) : piece.textContent.length);
+      sentences.forEach((s, index) => { if (s.block === block && s.start < to && s.end > from) found.add(index); });
+    }
+    return [...found].sort((a, b) => a - b);
+  }
+  const canDiscuss = () => !!window.KanshanReaderAgent?.findDiscussions;
+  function placeSaveChip() {
+    clearTimeout(chipTimer);
+    chipSentences = (collection || likes || canDiscuss()) && reader.open ? selectedSentences() : [];
+    if (!chipSentences.length) { selectBar.hidden = true; return; }
+    const allSaved = !!collection && chipSentences.every(isSaved);
+    saveChip.hidden = !collection;
+    saveChip.dataset.action = allSaved ? 'remove' : 'save';
+    saveChip.textContent = allSaved ? '取消收藏' : chipSentences.length > 1 ? `收藏这 ${chipSentences.length} 句` : '收藏这句';
+    discussChip.hidden = !canDiscuss();
+    const allLiked = !!likes && chipSentences.every(index => likes.has(likeRecord(index).id));
+    likeChip.hidden = !likes;
+    likeChip.dataset.action = allLiked ? 'remove' : 'like';
+    likeChip.textContent = allLiked ? '取消喜欢' : '喜欢这句';
+    selectBar.hidden = false;
+    const rects = [...window.getSelection().getRangeAt(0).getClientRects()].filter(r => r.width || r.height);
+    const end = rects.at(-1) || window.getSelection().getRangeAt(0).getBoundingClientRect();
+    const box = selectBar.getBoundingClientRect();
+    const x = Math.min(Math.max(8, end.right - box.width / 2), innerWidth - box.width - 8);
+    const below = end.bottom + 8, y = below + box.height > innerHeight - 8 ? end.top - box.height - 8 : below;
+    selectBar.style.left = x + 'px';
+    selectBar.style.top = Math.max(8, y) + 'px';
+  }
+  // Save (or, when every one is saved already, remove) a list of sentences.
+  function toggleSaved(indices) {
+    if (!collection || !indices.length) return false;
+    const records = indices.map(sentenceRecord);
+    const remove = records.every(record => collection.has(record.id));
+    for (const record of records) remove ? collection.remove(record.id) : collection.save(record);
+    return !remove;
+  }
+  let selectionFrame = 0;
+  document.addEventListener('selectionchange', () => {
+    if (!reader.open || selectionFrame) return;
+    selectionFrame = requestAnimationFrame(() => { selectionFrame = 0; placeSaveChip(); });
+  });
+  // Keep the selection while a chip is pressed.
+  selectBar.addEventListener('pointerdown', event => event.preventDefault());
+  selectBar.addEventListener('mousedown', event => event.preventDefault());
+  saveChip.addEventListener('click', () => {
+    const saved = toggleSaved(chipSentences);
+    window.getSelection()?.removeAllRanges();
+    selectBar.hidden = false;
+    discussChip.hidden = likeChip.hidden = true;
+    saveChip.dataset.action = 'done';
+    saveChip.textContent = saved ? '已收藏，可去扭蛋机里抽' : '已取消收藏';
+    chipTimer = setTimeout(() => { selectBar.hidden = true; }, 1400);
+  });
+  likeChip.addEventListener('click', () => {
+    const liked = toggleLiked(chipSentences);
+    window.getSelection()?.removeAllRanges();
+    selectBar.hidden = false;
+    discussChip.hidden = saveChip.hidden = true;
+    likeChip.dataset.action = 'done';
+    likeChip.textContent = liked ? '已喜欢，放进了阅读盲盒' : '已取消喜欢';
+    chipTimer = setTimeout(() => { selectBar.hidden = true; }, 1400);
+  });
+
+  // ---- 找相关讨论 ---------------------------------------------------------------
+  // The selected sentences become the reading position, stay marked while
+  // Kanshan shows Zhihu discussions in the chat, and are where reading resumes.
+  function renderDiscussion() {
+    if (!window.CSS?.highlights || !window.Highlight) return;
+    CSS.highlights.delete(discussHighlight);
+    if (!discussion || !reader.open) return;
+    const ranges = discussion.indices.flatMap(i => visibleRanges(sentences[i].block, sentences[i].start, sentences[i].end));
+    if (ranges.length) CSS.highlights.set(discussHighlight, new Highlight(...ranges));
+  }
+  function clearDiscussion() {
+    clearTimeout(discussionTimer);
+    discussion = null;
+    window.CSS?.highlights?.delete(discussHighlight);
+  }
+  discussChip.addEventListener('click', () => {
+    const indices = chipSentences.slice();
+    if (!indices.length || !canDiscuss()) return;
+    const text = indices.map(i => blocks[sentences[i].block].text.slice(sentences[i].start, sentences[i].end)).join('').trim();
+    const start = sentences[indices[0]];
+    const point = { block: start.block, offset: start.start };
+    window.getSelection()?.removeAllRanges();
+    selectBar.hidden = true;
+    clearDiscussion();
+    discussion = { indices, point };
+    anchor = { ...point };
+    if (following) currentSentence = indices[0];
+    ruler.pin(point);
+    renderFollow();
+    rememberPin();
+    renderDiscussion();
+    window.KanshanReaderAgent.findDiscussions({ sentence: text.slice(0, 1200) });
+  });
+  // Called when the chat closes: show the discussed sentence again and keep reading there.
+  window.KanshanReaderDiscussion = {
+    active: () => !!discussion && reader.open,
+    resume() {
+      if (!discussion || !reader.open) return false;
+      const { point } = discussion;
+      const page = pageContaining(point);
+      if (page < first || page >= first + step()) navigateToRuler(point);
+      else {
+        anchor = { ...point };
+        if (following) currentSentence = sentenceAt(point);
+        renderFollow();
+        rememberPin();
+      }
+      ruler.pin(point);
+      renderDiscussion();
+      const body = leaves[pageContaining(point) - first]?.querySelector('.ks-body');
+      if (body) { body.tabIndex = -1; body.focus({ preventScroll: true }); }
+      clearTimeout(discussionTimer);
+      discussionTimer = setTimeout(clearDiscussion, 2500);
+      return true;
+    },
+    clear: clearDiscussion,
+  };
+  saveButton.addEventListener('click', () => {
+    if (following && currentSentence >= 0) toggleSaved([currentSentence]);
+  });
+  document.addEventListener('ks:collection', () => { renderSaved(); renderSaveButton(); });
+  // The machine's slips can send the reader back to a saved sentence.
+  window.KanshanReaderSaved = {
+    sampleId: () => reader.open ? sampleId() : null,
+    locate(item) {
+      if (!reader.open || item.sample !== sampleId() || blocks[item.block]?.text.slice(item.start, item.end) !== item.text) return false;
+      const point = { block: item.block, offset: item.start };
+      clearDiscussion();
+      navigateToRuler(point);
+      clearQuote();
+      citation = { block: item.block, start: item.start, end: item.end };
+      renderQuote();
+      citationTimer = setTimeout(clearQuote, 4500);
+      return true;
+    },
+  };
+
   function pinKey() {
     return 'kanshan.reader.sentence:'+location.pathname+':'+(new URLSearchParams(location.search).get('sample')||'d-opsd');
   }
@@ -372,6 +634,72 @@
       && position.offset >= p.start && (position.offset < p.end || p.end === blocks[p.block].length)));
     return index < 0 ? 0 : index;
   }
+  // Offsets belong to the original article. Rebuild the ranges when the book
+  // reflows, since its rendered text can be split across styled spans and leaves.
+  function findQuote(quote) {
+    if (!reader.open || typeof quote !== 'string' || quote.length > 360 ||
+        [...quote].length < 8 || [...quote].length > 180 || /[\r\n]/.test(quote)) return null;
+    let found = null;
+    for (let block = 0; block < blocks.length; block++) {
+      const text = blocks[block].text, start = text.indexOf(quote);
+      if (start < 0) continue;
+      if (found || text.indexOf(quote, start + 1) !== -1) return null;
+      found = {block, start, end: start + quote.length};
+    }
+    return found;
+  }
+  function clearQuote() {
+    clearTimeout(citationTimer);
+    citation = null;
+    window.CSS?.highlights?.delete(quoteHighlight);
+    const selection = window.getSelection();
+    if (selectedCitationRange && selection?.rangeCount && selection.getRangeAt(0) === selectedCitationRange)
+      selection.removeAllRanges();
+    selectedCitationRange = null;
+  }
+  function renderQuote() {
+    if (!citation) return;
+    const ranges = [];
+    for (const leaf of leaves.slice(0, step())) {
+      const piece = leaf.querySelector('[data-ks-block="' + citation.block + '"]');
+      if (!piece) continue;
+      const base = Number(piece.dataset.ksOffset);
+      const start = Math.max(citation.start - base, 0);
+      const end = Math.min(citation.end - base, piece.textContent.length);
+      if (start < end) ranges.push(textRange(textNodes(piece), start, end));
+    }
+    if (!ranges.length) { clearQuote(); return; }
+    if (window.CSS?.highlights && window.Highlight) {
+      const highlight = new Highlight(...ranges);
+      highlight.priority = 10;
+      CSS.highlights.set(quoteHighlight, highlight);
+    } else {
+      const selection = window.getSelection();
+      selectedCitationRange = ranges[0];
+      selection.removeAllRanges();
+      selection.addRange(selectedCitationRange);
+    }
+  }
+  window.KanshanReaderSources = {
+    findQuote,
+    locate(quote) {
+      const match = findQuote(quote);
+      if (!match || !pages.length) return null;
+      clearQuote();
+      clearDiscussion();
+      const point = {block: match.block, offset: match.start};
+      navigateToRuler(point);
+      ruler.pin(point);
+      citation = match;
+      renderQuote();
+      const side = pageContaining(point) - first;
+      const body = leaves[side].querySelector('.ks-body');
+      body.tabIndex = -1;
+      body.focus({preventScroll: true});
+      citationTimer = setTimeout(clearQuote, 4500);
+      return step() === 1 ? 'single' : side === 0 ? 'left' : 'right';
+    },
+  };
   function chapterAt(block) {
     return chapters.findLast(chapter => chapter.block <= block);
   }
@@ -458,6 +786,11 @@
     get('.ks-next').disabled = end >= pages.length;
     renderFollow();
     ruler.render();
+    renderQuote();
+    renderSaved();
+    renderLiked();
+    renderDiscussion();
+    selectBar.hidden = true;
     spread.classList.remove('ks-forward','ks-back');
     if (direction) {void spread.offsetWidth; spread.classList.add(direction>0?'ks-forward':'ks-back')}
     notifyCompanion(direction ? 'turn' : 'page', { direction });
@@ -560,6 +893,7 @@
   }
   function showPage(next, direction) {
     if (!pages[next] || next === first) return;
+    clearDiscussion();
     anchor={block:pages[next][0].block,offset:pages[next][0].start};
     if (following) chooseVisibleSentence();
     paint(direction);
@@ -608,6 +942,8 @@
     get('.ks-follow').disabled=!sentences.length || !window.CSS?.highlights || !window.Highlight;
     const title = document.getElementById('question-title')?.textContent.trim() || '知乎回答';
     const author = document.querySelector('[data-reader-author]')?.textContent.trim() || '';
+    bookTitle = title;
+    bookAuthor = author;
     for (const label of reader.querySelectorAll('.ks-title, .ks-running-title')) {
       label.textContent = label.title = title;
     }
@@ -644,6 +980,11 @@
     }
   });
   reader.addEventListener('close',()=>{
+    clearQuote();
+    clearDiscussion();
+    selectBar.hidden = true;
+    window.CSS?.highlights?.delete(savedHighlight);
+    window.CSS?.highlights?.delete(likedHighlight);
     ruler.close();
     notifyCompanion('close');
     companionActive = false;

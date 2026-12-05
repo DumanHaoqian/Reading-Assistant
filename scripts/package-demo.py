@@ -14,12 +14,15 @@ def bundle_files():
     files = [ROOT / "index.html", ROOT / "home.html", ROOT / "README.md"]
     files.extend(ROOT.glob("*.css"))
     files.extend(ROOT.glob("*.js"))
-    for folder in (ROOT / "assets", ROOT / "install"):
+    for name in ("kanshan_server.py", "kanshan_agent.md", "kanshan_zhihu.py"):
+        files.append(ROOT / "scripts" / name)
+    skill_root = ROOT / ".agents" / "skills"
+    for folder in (ROOT / "assets", ROOT / "install", skill_root / "zhihu", skill_root / "zhihu-reading-search"):
         if not folder.is_dir():
             raise FileNotFoundError(folder)
         for path in folder.rglob("*"):
             parts = path.relative_to(folder).parts
-            if path.is_file() and not any(part.startswith(".") for part in parts):
+            if path.is_file() and not any(part.startswith(".") or part == "__pycache__" for part in parts):
                 files.append(path)
     return sorted(files, key=lambda path: path.relative_to(ROOT).as_posix())
 

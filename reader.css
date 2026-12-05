@@ -225,6 +225,72 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
   text-underline-offset: .16em;
 }
 ::highlight(ks-follow-sentence) { background-color: #f6e6ad; }
+/* Saved sentences: a soft capsule-orange underline that never hides other marks. */
+::highlight(ks-saved-sentence) {
+  text-decoration: underline 1.5px #f0a04bb8;
+  text-underline-offset: .28em;
+  text-decoration-skip-ink: none;
+}
+/* The sentence Kanshan is finding Zhihu discussions for. */
+::highlight(ks-discussed-sentence) { background-color: #dce9fa; text-decoration: underline 1.5px #4f7fbd; text-underline-offset: .28em; }
+.ks-reader[data-theme="night"] .ks-body ::highlight(ks-discussed-sentence) { background-color: #2f4a6b; }
+.ks-reader .ks-select-bar {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  gap: 6px;
+}
+.ks-reader .ks-select-bar[hidden] { display: none; }
+.ks-reader :is(.ks-save-chip, .ks-discuss-chip) {
+  margin: 0;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: #2b415c;
+  color: #fff;
+  font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  box-shadow: 0 4px 14px #1b2b4033;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ks-reader .ks-save-chip::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: linear-gradient(#f6b25c 50%, #fff 50%);
+  box-shadow: 0 0 0 1.5px #ffffffb0;
+  vertical-align: -.5px;
+}
+.ks-reader .ks-save-chip[data-action="remove"] { background: #5d6b7c; }
+.ks-reader .ks-save-chip[data-action="done"] { background: #3d7a52; cursor: default; }
+.ks-reader :is(.ks-save-chip, .ks-discuss-chip):focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
+.ks-reader .ks-select-bar [hidden] { display: none; }
+.ks-reader .ks-discuss-chip { background: #fff; color: #1f5ea8; box-shadow: 0 4px 14px #1b2b4033, inset 0 0 0 1px #b8cde6; }
+.ks-reader .ks-discuss-chip:hover { background: #f0f6fe; }
+.ks-reader :is(.ks-save-chip, .ks-discuss-chip, .ks-like-chip) { margin: 0; }
+.ks-reader .ks-like-chip {
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #b23a62;
+  font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  box-shadow: 0 4px 14px #1b2b4033, inset 0 0 0 1px #efc2d1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ks-reader .ks-like-chip::before { content: "♥"; margin-right: 6px; }
+.ks-reader .ks-like-chip:hover { background: #fff4f7; }
+.ks-reader .ks-like-chip[data-action="remove"] { color: #6b5560; }
+.ks-reader .ks-like-chip[data-action="done"] { background: #b23a62; color: #fff; cursor: default; }
+.ks-reader .ks-like-chip:focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
+/* Liked sentences: a rose dotted underline, under any other marks. */
+::highlight(ks-liked-sentence) { text-decoration: underline dotted 2px #d9668c; text-underline-offset: .34em; text-decoration-skip-ink: none; }
+.ks-reader .ks-sentence-save[aria-pressed="true"] { color: #d9822b; }
+.ks-reader .ks-sentence-save[aria-pressed="true"] svg { fill: currentColor; }
 
 .ks-reader .ks-contents-toggle {
   position: absolute;
