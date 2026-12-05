@@ -244,10 +244,12 @@ test('Kanshan runs over and opens the box into our reader; Back returns to the s
     assert.equal(page.box.errand, true, 'Kanshan runs over to the box');
     assert.equal(page.box.covered, true, 'the card covers the window before the article opens');
     assert.equal(new URL(page.url()).searchParams.get('reader'), '1');
-    const body = page.asked.at(-1);
+    // The box was packed on the page we were reading; once the opened post
+    // loads, its own corner may already be packing the next box.
+    const body = page.asked.findLast(asked => asked.article.url === SAVED.url);
+    assert.ok(body, 'the box was packed from the page we were reading');
     assert.deepEqual(body.likes, [{text:SAVED.text, title:SAVED.title}]);
     assert.deepEqual(body.exclude, [SAVED.url]);
-    assert.equal(body.article.url, SAVED.url);
     assert.equal(body.article.title, '超分辨率图像重建原理是什么？');
     await ready(page);
     assert.match(await page.locator('#question-title').textContent(), /DHT/);
@@ -325,7 +327,7 @@ test('when Kanshan is busy he drops it and runs over, and the box still opens wi
     '翻页': page => page.locator('.ks-next').click(),
     '跑去歇一下': async page => {
       await page.locator('.ks-reader .ks-pet-button').click();
-      await page.getByRole('button', {name:'陪我歇一下', exact:true}).click();
+      await page.getByRole('button', {name:'运动一下', exact:true}).click();
       await page.locator('.ks-pet[data-resting]').waitFor();
       await page.waitForTimeout(600);
     },

@@ -23,18 +23,17 @@ async function choose(page, name) {
   await settle(page);
 }
 
-test('light ink is the initial style even on a dark device; the paper theme and ink settings persist independently', async () => {
+test('light ink is the initial style even on a dark device; the paper and ink themes persist independently, with no settings panel', async () => {
   const page = await browser.newPage({ colorScheme: 'dark', reducedMotion: 'reduce', viewport: { width: 390, height: 820 } });
   try {
     await page.goto(entry.href);
     await page.locator('#open-reader').click();
     const reader = page.locator('.ks-reader');
     const theme = reader.locator('[data-action=theme]');
-    const settings = reader.locator('[data-action=adjust]');
-    const emphasis = reader.locator('[data-flag=emphasis]');
-    const waves = reader.locator('[data-flag=waves]');
     assert.equal(await reader.getAttribute('data-style'), 'ink');
     assert.equal(await reader.getAttribute('data-theme'), 'day');
+    assert.equal(await reader.locator('[data-action=adjust], .ks-style-panel').count(), 0, '样式设置 is gone from the top bar');
+    assert.equal(await reader.getByRole('button', { name: '样式设置' }).count(), 0);
     const surface = () => reader.locator('.ks-leaf').first().evaluate(el => {
       const css = getComputedStyle(el);
       return [css.backgroundColor, css.backgroundImage];
@@ -43,10 +42,6 @@ test('light ink is the initial style even on a dark device; the paper theme and 
     await theme.click();
     assert.equal(await reader.getAttribute('data-theme'), 'night');
     assert.notDeepEqual(await surface(), light, 'theme changes the visible paper');
-    await settings.click();
-    await emphasis.uncheck();
-    await waves.uncheck();
-    await settings.click();
     await choose(page, '词首色块');
     assert.equal(await reader.getAttribute('data-theme'), 'day');
     await choose(page, '彩字批注');
@@ -55,23 +50,23 @@ test('light ink is the initial style even on a dark device; the paper theme and 
     await page.locator('#open-reader').click();
     assert.equal(await reader.getAttribute('data-style'), 'ink');
     assert.equal(await reader.getAttribute('data-theme'), 'night');
-    await settings.click();
-    assert.equal(await emphasis.isChecked(), false);
-    assert.equal(await waves.isChecked(), false);
-    const fits = await settings.evaluate(button => {
+    const fits = await theme.evaluate(button => {
       const dialog = button.closest('dialog');
-      return dialog.scrollWidth <= dialog.clientWidth + 1 && [...dialog.querySelectorAll('[data-preset]')].every(preset => {
-        const rect = preset.getBoundingClientRect();
+      return dialog.scrollWidth <= dialog.clientWidth + 1 && [...dialog.querySelectorAll('.ks-style-switch > *')].every(item => {
+        const rect = item.getBoundingClientRect();
         return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth;
       });
     });
-    assert.ok(fits, 'all three choices fit on a narrow screen');
+    assert.ok(fits, 'the three styles and the reading ruler fit on a narrow screen');
   } finally { await page.close(); }
 });
 
-test('paper applies independent word-prefix and colour settings to multiple sentences on entry', async () => {
+test('every page-style option is on: ink enlarges key phrases and waves conditions, paper bolds, enlarges and colours word starts', async () => {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
   try {
+    // Options saved by the old 样式设置 panel no longer switch anything off.
+    await page.addInitScript(() => localStorage.setItem('kanshan.reader.page-style', JSON.stringify({
+      mode: 'ink', emphasis: false, waves: false, bold: false, scale: false, color: false, zh: 80, en: 80 })));
     await page.goto(entry.href);
     await page.locator('#article-body').evaluate(article => {
       article.replaceChildren();
@@ -85,49 +80,24 @@ test('paper applies independent word-prefix and colour settings to multiple sent
     const book = page.locator('.ks-leaf:visible .ks-body');
     const claim = book.locator('.rps-phrase[data-role=claim]').first();
     const limit = book.locator('.rps-phrase[data-role=limit]').first();
-    const enlarged = () => claim.evaluate(el => parseFloat(getComputedStyle(el).fontSize) > parseFloat(getComputedStyle(el.parentElement).fontSize));
-    const line = () => limit.evaluate(el => getComputedStyle(el).textDecorationLine);
-    assert.ok(await enlarged());
-    assert.equal(await line(), 'underline');
+    const larger = el => parseFloat(getComputedStyle(el).fontSize) > parseFloat(getComputedStyle(el.parentElement).fontSize);
+    assert.ok(await claim.evaluate(larger), '放大关键短语');
+    assert.equal(await limit.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline', '条件和限制的波浪线');
     assert.match(await limit.textContent(), /如果没有|不能/);
-    await page.locator('[data-action=adjust]').click();
-    await page.locator('[data-flag=emphasis]').uncheck();
-    await page.locator('[data-flag=waves]').uncheck();
-    assert.equal(await enlarged(), false);
-    assert.equal(await line(), 'none');
     await choose(page, '词首色块');
     assert.equal(await book.locator('p:has(.rps-prefix)').count(), 3);
     assert.equal(await book.locator('p:has(.rps-phrase)').count(), 3);
     const english = book.locator('p').filter({ hasText: 'Understanding' }).locator('.rps-prefix').first();
-    assert.equal(await english.textContent(), 'Unde');
-    await page.locator('[data-action=adjust]').click();
-    const chinesePrefixes = book.locator('p').first().locator('.rps-prefix');
-    const chineseLength = async () => (await chinesePrefixes.allTextContents()).join('').length;
-    const initialLength = await chineseLength();
-    await page.locator('[data-ratio=zh]').press('End');
-    await settle(page);
-    assert.ok(await chineseLength() > initialLength);
-    assert.equal(await english.textContent(), 'Unde');
-    await page.locator('[data-flag=scale]').check();
-    assert.ok(await english.evaluate(el => parseFloat(getComputedStyle(el).fontSize) > parseFloat(getComputedStyle(el.parentElement).fontSize)));
-    await page.locator('[data-ratio=en]').press('End');
-    await settle(page);
-    assert.equal(await english.textContent(), 'Understandi');
-    await page.locator('[data-flag=bold]').uncheck();
-    await settle(page);
-    assert.ok(await book.locator('.rps-phrase').count() > 0);
-    const bold = await book.locator('.rps-prefix').evaluateAll(spans => spans.some(el =>
+    assert.equal(await english.textContent(), 'Unde', '30% of an English word');
+    assert.ok(await english.evaluate(larger), '词首放大 1.1 倍');
+    const bold = await book.locator('.rps-prefix').evaluateAll(spans => spans.every(el =>
       Number(getComputedStyle(el).fontWeight) > Number(getComputedStyle(el.parentElement).fontWeight)));
-    assert.equal(bold, false);
-    await page.locator('[data-flag=bold]').check();
-    await page.locator('[data-flag=color]').uncheck();
-    await settle(page);
-    assert.equal(await english.textContent(), 'Understandi');
+    assert.ok(bold, '词首加粗');
     const paintsBackground = await book.locator('.rps-phrase').evaluateAll(spans => spans.some(el => {
       const css = getComputedStyle(el);
       return css.backgroundImage !== 'none' || css.backgroundColor !== 'rgba(0, 0, 0, 0)';
     }));
-    assert.equal(paintsBackground, false);
+    assert.ok(paintsBackground, '重点色块');
   } finally { await page.close(); }
 });
 

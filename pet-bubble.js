@@ -4,14 +4,13 @@
   // A soap-film bubble blown from the corner of Kanshan's mouth, drawn in the
   // official 192-unit frame. Its near end never leaves the anchor: the far end
   // grows outward, and the film fades out where it overlaps the fur.
-  // A small bead points forward; a full bubble sags under its own weight and
-  // hangs below the nose instead of rising over it.
-  const smallAngle = 14, fullAngle = 78;
-  // It always comes out in front of the muzzle: from a little above level to
-  // straight down. Above that the film, drawn behind the head, would rise out
-  // of the top of his head. Where a full bubble does not fit (docked in a
-  // corner, or drawn large), it grows only as big as the room allows.
-  const fan = [-15, 96], minFull = 24;
+  // A small bead points forward; as it fills, the bubble floats up in front of
+  // his face, drawn over him and the book, instead of sinking onto the page.
+  const smallAngle = -12, fullAngle = -58;
+  // It always comes out in front of the muzzle: from a little below level to
+  // straight up. Where a full bubble does not fit (docked in a corner, or
+  // drawn large), it grows only as big as the room allows.
+  const fan = [-100, 10], minFull = 24;
   // The near edge sits inside the lip, so no background shows between them.
   const inset = .55;
   const maxRadius = 88;
@@ -81,7 +80,7 @@
           (bounds[2] - pad - lip.x) / (scale * (ring + sx)), (lip.x - pad - bounds[0]) / (scale * (ring - sx)),
           (bounds[3] - pad - lip.y) / (scale * (ring + sy)), (lip.y - pad - bounds[1]) / (scale * (ring - sy)));
       }
-      // As large as possible up to full size, then as close to hanging as possible.
+      // As large as possible up to full size, then as close to rising up-forward as possible.
       let best = -Infinity;
       for (let angle = fan[0]; angle <= fan[1]; angle += 2) {
         const room = Math.min(maxRadius, fit(angle));

@@ -32,7 +32,7 @@ async function openBook(options = {}, large = options.reducedMotion === 'reduce'
 
 async function takeBreak(page) {
   await page.locator('.ks-pet-button').click();
-  await page.getByRole('button', {name:'陪我歇一下', exact:true}).click();
+  await page.getByRole('button', {name:'运动一下', exact:true}).click();
   await page.locator('.ks-pet[data-resting]').waitFor();
 }
 

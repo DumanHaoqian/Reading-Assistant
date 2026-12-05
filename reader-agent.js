@@ -170,7 +170,7 @@
     }
     if (wasOpen !== !panel.hidden) pet.dispatchEvent(new CustomEvent('ks:agent-panel', {detail:{open: !panel.hidden}}));
     if (s && menu.hidden) {
-      face.setAttribute('aria-label', !panel.hidden ? '收起刘看山对话' : s.record.dismissed ? '重新打开刘看山气泡' : '刘看山陪读设置');
+      face.setAttribute('aria-label', !panel.hidden ? '收起刘看山对话' : '看山陪读');
       face.setAttribute('aria-expanded', String(!panel.hidden || !invite.hidden));
       face.setAttribute('aria-controls', 'ks-agent-chat ks-pet-panel');
       face.title = face.getAttribute('aria-label') + '（可拖动）';
@@ -274,13 +274,34 @@
     }
     addFiles(files);
   });
+  // Kanshan quotes the article's formulas in TeX ($I_{\mathrm{LR}}$): show them as the
+  // book does (rich-body.js's <ks-math>). A lone $ or "$5 to $10" stays text.
+  const mathPattern = /\$\$([^$]{1,2000}?)\$\$|\\\[([\s\S]{1,2000}?)\\\]|\\\(([\s\S]{1,500}?)\\\)|\$([^\s$](?:[^$\n]{0,298}[^\s$])?)\$/g;
+  function withMath(text) {
+    const parts = document.createDocumentFragment();
+    if (!customElements.get('ks-math')) { parts.append(text); return parts; }
+    let last = 0;
+    for (const match of text.matchAll(mathPattern)) {
+      const display = match[1] ?? match[2], tex = (display ?? match[3] ?? match[4]).trim();
+      if (!tex || (match[4] !== undefined && !/[\\^_{}]/.test(tex) && !/^[A-Za-z]$/.test(tex))) continue;
+      parts.append(text.slice(last, match.index));
+      const formula = document.createElement('ks-math');
+      formula.dataset.tex = tex;
+      if (display !== undefined) formula.dataset.display = 'block';
+      formula.textContent = tex;   // copied text and the log's textContent keep the source
+      parts.append(formula);
+      last = match.index + match[0].length;
+    }
+    parts.append(text.slice(last));
+    return parts;
+  }
   function message({role, content, evidence, thumbs}) {
     const row = document.createElement('div');
     row.className = 'ks-agent-message';
     row.dataset.role = role;
     const name = document.createElement('small');
     name.textContent = role === 'user' ? '你' : '刘看山';
-    row.append(name, document.createTextNode(content));
+    row.append(name, role === 'assistant' ? withMath(content) : document.createTextNode(content));
     if (role === 'user' && thumbs?.length) {
       const pictures = document.createElement('div');
       pictures.className = 'ks-agent-pictures';
@@ -588,27 +609,12 @@
       related.focus({preventScroll: true});
       return true;
     },
-    // 考考我: Kanshan can write the question only while the chat service is on.
-    canAsk: () => !!session?.caps?.chat,
-    async recallQuestion(section) {
-      const s = session;
-      if (!s?.caps?.chat || !section?.text) return null;
-      const {title, author} = window.KanshanArticleContext.read();
-      try {
-        const data = await request('chat', {mode: 'recall', article: {title, author}, section}, AbortSignal.timeout(25000));
-        const question = typeof data?.question === 'string' ? data.question.trim() : '';
-        return question ? question.slice(0, 120) : null;
-      } catch { return null; }
-    },
+    // A tap on Kanshan closes an open chat; otherwise it opens his menu, where
+    // 和看山聊聊 brings the conversation (and his opening question) back.
     activatePet() {
-      const s = session;
-      if (!s) return false;
-      if (!panel.hidden) { closeChat(); return true; }
-      if (s.view === 'closed' && s.record.dismissed) {
-        setView(s.record.lastView === 'invite' && s.record.invite ? 'invite' : 'chat', true);
-        return true;
-      }
-      return false;
+      if (!session || panel.hidden) return false;
+      closeChat();
+      return true;
     },
   };
   get('answer').onclick = () => setView('chat', true);

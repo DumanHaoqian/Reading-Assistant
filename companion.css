@@ -99,7 +99,24 @@
   box-shadow: 0 8px 28px #2036542b, 0 2px 5px #20365412;
   font: 13px/1.5 var(--ui);
 }
-.ks-pet-heading { margin: 2px 7px 7px; font-size: 15px; color: #233b59; }
+/* The title is set in a serif with open spacing, marked by a small ink-blue bar. */
+.ks-pet-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 7px 8px;
+  color: #1d3452;
+  font: 700 17px/1.35 "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STZhongsong", serif;
+  letter-spacing: .16em;
+}
+.ks-pet-heading::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 15px;
+  border-radius: 2px;
+  background: linear-gradient(#5b9be3, #2a63a8);
+}
 .ks-reader .ks-pet-panel button {
   display: flex;
   justify-content: space-between;
@@ -121,14 +138,17 @@
   text-align: center;
 }
 .ks-pet-panel [aria-pressed="true"] .ks-pet-option-value { color: #234e87; background: #d8e9fb; }
-.ks-pet-panel .ks-pet-resume { color: #285b99; }
-.ks-pet-question { margin: 6px 7px; color: #233b59; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
-.ks-pet-checkin-hint { margin: 8px 7px 12px; color: #52677c; }
-.ks-reader .ks-pet-recall .ks-pet-checkin-done { min-height: 44px; justify-content: center; color: #234e87; background: #e6effa; }
-/* The menu reads in four groups: reading, talking, company, settings. */
-.ks-pet-group + .ks-pet-group { margin-top: 4px; padding-top: 4px; border-top: 1px solid #d6e1ed; }
+/* The menu reads in groups: 聊天, 互动, 收藏与推荐, then the settings. */
+.ks-pet-caption {
+  margin: 2px 8px 1px;
+  color: #6a7e95;
+  font-size: 11px;
+  line-height: 1.6;
+  letter-spacing: .14em;
+}
+.ks-pet-group + .ks-pet-group { margin-top: 5px; padding-top: 5px; border-top: 1px solid #d6e1ed; }
 .ks-pet-group:not(:has(> button:not([hidden]))) { display: none; }
-.ks-pet-customize span { font-size: 20px; }
+:is(.ks-pet-chat, .ks-pet-customize) > span { font-size: 20px; line-height: 1; }
 .ks-pet-look {
   --preview-base: min(52px, 11dvh);
   display: grid;
@@ -190,23 +210,11 @@
   width: auto; min-height: 32px; padding-inline: 8px; border-radius: 8px;
   color: #234e87; font-size: 13px; font-weight: 600;
 }
-.ks-pet-pop {
-  position: absolute;
-  right: 42%;
-  bottom: 88%;
-  width: 18px;
-  height: 18px;
-  border: 2px solid #719dc5;
-  border-radius: 50%;
-  pointer-events: none;
-}
 
 @media (prefers-reduced-motion: no-preference) {
   .ks-pet .ks-pet-bubble:not([hidden]) { animation: ks-pet-inflate 1.1s ease-out both; }
-  .ks-pet .ks-pet-pop:not([hidden]) { animation: ks-pet-pop .48s ease-out both; }
 }
 @keyframes ks-pet-inflate { from { opacity: .75; transform: scale(.86); } to { opacity: 1; transform: none; } }
-@keyframes ks-pet-pop { from { opacity: .9; transform: scale(.65); } to { opacity: 0; transform: scale(1.55); } }
 
 @media (max-width: 700px) {
   .ks-reader { --ks-book-pet-base: 54px; }
@@ -221,7 +229,6 @@
   .ks-footer:has(.ks-pet) .ks-font { grid-area: 2 / 2; }
   .ks-pet { position: relative; inset: auto; grid-area: 1 / 3 / 3; align-self: end; }
   .ks-pet-bubble { min-height: 24px; }
-  .ks-pet-pop { right: 95%; bottom: auto; top: 2px; }
 }
 @media (max-width: 600px) {
   .float-tools { --pet-side: .68rem; --pet-bottom: 3.85rem; --pet-base-size: 72px; }
@@ -235,10 +242,10 @@
   .ks-footer > .ks-pet[data-enlarged]:not([data-positioned]) { grid-area: 1 / 2; justify-self: end; }
   /* Let the larger figure extend into the folio margin, without resizing the
      paper or moving the reader to a different passage when a size is chosen. */
-  :is(.ks-following .ks-pet, .ks-pet[data-enlarged]):not([data-positioned]) {
+  :is(.ks-has-sentences .ks-pet, .ks-pet[data-enlarged]):not([data-positioned]) {
     margin-block-start: min(0px, calc(36px - max(44px, var(--ks-book-pet-size))));
   }
-  :is(.ks-following .ks-pet, .ks-pet[data-enlarged]):not([data-positioned]) .ks-pet-bubble {
+  :is(.ks-has-sentences .ks-pet, .ks-pet[data-enlarged]):not([data-positioned]) .ks-pet-bubble {
     right: calc(100% - 4px);
     bottom: 39px;
   }
@@ -335,7 +342,6 @@
   top: calc(100% + 8px);
   bottom: auto;
 }
-.ks-pet[data-positioned][data-half="top"] .ks-pet-pop { top: 95%; bottom: auto; }
 .ks-reader .ks-pet .ks-pet-panel[data-pinned] {
   position: fixed;
   inset: auto;

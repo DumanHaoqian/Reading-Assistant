@@ -22,37 +22,6 @@ def request_data(**overrides):
     return payload
 
 
-class RecallTest(unittest.TestCase):
-    """考考我: one question about the section just read, from that section alone."""
-    section = {"heading": "二、为什么插值不够", "text": "插值只是在像素之间补平均值，补不回丢失的高频细节。"}
-
-    def test_asks_one_question_from_the_section_only(self):
-        data = {"mode": "recall", "article": {"title": "超分辨率", "author": "某人", "text": "全文不该发给模型"},
-                "section": self.section}
-        with patch.object(app, "poe_complete", return_value="为什么插值补不回丢失的高频细节？") as model:
-            self.assertEqual(app.chat(data), {"question": "为什么插值补不回丢失的高频细节？"})
-        prompt, context, _ = model.call_args.args
-        self.assertIn("刘看山", prompt)
-        self.assertEqual(context, {"article": {"title": "超分辨率", "author": "某人"}, "section": self.section})
-
-    def test_takes_the_question_out_of_json_or_prose(self):
-        for output in ('{"question":"这一节说插值缺了什么？"}', "好的。\n这一节说插值缺了什么？"):
-            with self.subTest(output=output), patch.object(app, "poe_complete", return_value=output):
-                self.assertEqual(app.chat({"mode": "recall", "section": self.section}), {"question": "这一节说插值缺了什么？"})
-
-    def test_no_usable_question_is_an_error_the_page_falls_back_from(self):
-        with patch.object(app, "poe_complete", return_value="这一节讲了插值。"), self.assertRaises(app.ApiError) as ctx:
-            app.chat({"mode": "recall", "section": self.section})
-        self.assertEqual(ctx.exception.status, 502)
-
-    def test_bad_sections_do_not_call_the_provider(self):
-        with patch.object(app, "poe_complete") as model:
-            for section in (None, {}, {"text": "  "}, {"text": "字" * (app.SECTION_LIMIT + 1)}):
-                with self.subTest(section=section), self.assertRaises(app.ApiError):
-                    app.chat({"mode": "recall", "section": section})
-        model.assert_not_called()
-
-
 class ChatTest(unittest.TestCase):
     def test_current_article_verbatim_evidence_ignores_model_navigation_metadata(self):
         quote = "白鹭收起翅膀，落在桥墩旁。"

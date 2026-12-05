@@ -400,7 +400,7 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
 }
 .ks-reader .ks-modes > button { min-height: 36px; padding: 0 10px; font-weight: 500; }
 .ks-reader .ks-modes > button[aria-pressed="true"] { font-weight: 650; box-shadow: inset 0 -2px currentColor; }
-.ks-sentence-nav { gap: 2px; border-left: 1px solid #d4dfec; padding-left: 3px; }
+.ks-sentence-nav { gap: 2px; }
 .ks-reader .ks-sentence-nav button { width: 40px; min-height: 40px; }
 .ks-reader .ks-sentence-nav svg { width: 24px; height: 24px; stroke-width: 2.8; }
 .ks-reader .ks-font { justify-self: end; gap: 2px; }
@@ -455,12 +455,12 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
 @media (max-width: 470px) {
   /* When sentence controls appear, put the companion beside the progress counter.
      The lower row can then use the whole width at phone sizes. */
-  .ks-reader.ks-following .ks-footer:has(.ks-pet) { grid-template-columns: auto auto; }
-  .ks-reader.ks-following .ks-footer:has(.ks-pet:not([data-positioned])) .ks-progress,
+  .ks-reader.ks-has-sentences .ks-footer:has(.ks-pet) { grid-template-columns: auto auto; }
+  .ks-reader.ks-has-sentences .ks-footer:has(.ks-pet:not([data-positioned])) .ks-progress,
   .ks-footer:has(.ks-pet[data-enlarged]:not([data-positioned])) .ks-progress {
     max-width: calc(100% - max(44px, var(--ks-book-pet-size, 54px)) - 8px);
   }
-  .ks-reader.ks-following .ks-footer > .ks-pet:not([data-positioned]) {
+  .ks-reader.ks-has-sentences .ks-footer > .ks-pet:not([data-positioned]) {
     grid-area: 1 / 2;
     justify-self: end;
     align-self: end;
@@ -470,9 +470,11 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
   .ks-reader .ks-modes > button { min-width: 42px; padding-inline: 4px; }
   .ks-reader .ks-modes > button svg { display: none; }
 }
-@media (max-width: 335px) {
-  .ks-reader .ks-font output { min-width: 32px; }
-  .ks-reader .ks-sentence-nav button, .ks-reader .ks-font button { width: 40px; }
+/* The sentence arrows are always in the footer, beside the capsule machine:
+   at the narrowest phones the buttons get slimmer (still 44px tall). */
+@media (max-width: 345px) {
+  .ks-reader .ks-font output { min-width: 28px; }
+  .ks-reader .ks-sentence-nav button, .ks-reader .ks-font button { width: 36px; }
 }
 @media (max-height: 540px) {
   .ks-reader .ks-tools { min-height: 40px; padding-block: 3px; }

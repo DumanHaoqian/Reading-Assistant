@@ -27,16 +27,19 @@ async function openBook(page) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-async function enableRemindersFromMenu(page) {
-  const toggle = page.locator('.ks-pet-reminders');
-  if (await toggle.getAttribute('aria-pressed') === 'false') await toggle.click();
-  await page.keyboard.press('Escape');
+// 运动一下 with reduced motion: Kanshan stays put and his bubble suggests getting
+// up, with 继续阅读. It is the bubble the layout checks below place.
+async function takeStillBreak(page) {
+  const moving = !await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (moving) await page.emulateMedia({ reducedMotion: 'reduce' });
+  if (await page.locator('.ks-pet-panel').isHidden()) await page.locator('.ks-pet-button').click();
+  await page.locator('.ks-pet-break').click();
+  await page.locator('.ks-pet-bubble').waitFor();
+  if (moving) await page.emulateMedia({ reducedMotion: 'no-preference' });
 }
 
-async function waitForReadingReminder(page) {
-  await page.clock.fastForward(600000);
-  await page.locator('.ks-pet-bubble').waitFor();
-}
+const near = (actual, expected, message) =>
+  assert.ok(Math.abs(actual - expected) < .01, `${message || 'size'}: ${actual} vs ${expected}`);
 
 async function expectOutsideText(page, selector) {
   const blocking = await page.locator(selector).evaluate(el => {
@@ -57,7 +60,7 @@ async function expectOutsideText(page, selector) {
   assert.equal(blocking, null, selector);
 }
 
-test('appearance preferences apply to both pets and mirrored eyes still look towards the pointer', async () => {
+test('Kanshan starts at 150% facing left; appearance applies to both pets and mirrored eyes still look towards the pointer', async () => {
   const context = await browser.newContext({ viewport: { width: 1024, height: 740 }, reducedMotion: 'reduce' });
   try {
     const page = await context.newPage();
@@ -67,22 +70,28 @@ test('appearance preferences apply to both pets and mirrored eyes still look tow
     const size = panel.locator('output');
     const larger = panel.getByRole('button', { name: '放大刘看山' });
     const smaller = panel.getByRole('button', { name: '缩小刘看山' });
+    const mirror = panel.getByRole('button', { name: '左右镜像' });
     const initial = await pet.boundingBox();
     const source = page.locator('#open-reader');
     const sourceWidth = (await source.boundingBox()).width;
+    assert.ok(await pet.evaluate(el => getComputedStyle(el.querySelector('.ks-pet-sprite')).transform.startsWith('matrix(-1,')),
+      'with nothing saved he faces left');
     await pet.click();
     await panel.getByRole('button', { name: '设置刘看山' }).click();
-    await smaller.click();
-    assert.equal(await size.innerText(), '75%');
+    assert.equal(await size.innerText(), '150%');
+    assert.equal(await mirror.getAttribute('aria-pressed'), 'true');
+    for (const percent of [125, 100, 75]) {
+      await smaller.click();
+      assert.equal(await size.innerText(), percent + '%');
+      near((await pet.boundingBox()).width, initial.width * percent / 150);
+    }
     assert.ok(await smaller.isDisabled());
-    assert.equal((await pet.boundingBox()).width, initial.width * .75);
     for (let percent = 100; percent <= 300; percent += 25) {
       await larger.click();
       assert.equal(await size.innerText(), percent + '%');
-      assert.equal((await pet.boundingBox()).width, initial.width * percent / 100);
+      near((await pet.boundingBox()).width, initial.width * percent / 150);
     }
     assert.ok(await larger.isDisabled());
-    await panel.getByRole('button', { name: '左右镜像' }).click();
     await page.keyboard.press('Escape');
     assert.ok(await panel.getByRole('button', { name: '设置刘看山' }).evaluate(el => el === document.activeElement));
     await page.keyboard.press('Escape');
@@ -106,20 +115,25 @@ test('appearance preferences apply to both pets and mirrored eyes still look tow
     await expectInsideViewport(page, panel);
     await page.locator('.ks-exit').click();
     await page.reload();
-    assert.equal((await source.boundingBox()).width, sourceWidth * 3);
+    near((await source.boundingBox()).width, sourceWidth * 2);
     assert.ok(await source.evaluate(el => getComputedStyle(el.querySelector('.ks-pet-sprite')).transform.startsWith('matrix(-1,')));
     await source.click();
     await pet.click();
     await panel.getByRole('button', { name: '设置刘看山' }).click();
     assert.equal(await size.innerText(), '300%');
-    assert.equal(await panel.getByRole('button', { name: '左右镜像' }).getAttribute('aria-pressed'), 'true');
-    for (let percent = 275; percent >= 100; percent -= 25) {
+    assert.equal(await mirror.getAttribute('aria-pressed'), 'true');
+    for (let percent = 275; percent >= 150; percent -= 25) {
       await smaller.click();
       assert.equal(await size.innerText(), percent + '%');
     }
-    await panel.getByRole('button', { name: '左右镜像' }).click();
-    assert.equal((await pet.boundingBox()).width, initial.width);
+    await mirror.click();
+    assert.equal(await mirror.getAttribute('aria-pressed'), 'false');
+    near((await pet.boundingBox()).width, initial.width);
     assert.equal(await pet.locator('.ks-pet-sprite').evaluate(el => getComputedStyle(el).transform), 'none');
+    // Facing right is remembered too, although it is no longer the default.
+    await page.locator('.ks-exit').click();
+    await page.reload();
+    assert.equal(await source.evaluate(el => getComputedStyle(el.querySelector('.ks-pet-sprite')).transform), 'none');
   } finally { await context.close(); }
 });
 
@@ -140,14 +154,16 @@ test('changing the docked pet size preserves the passage and all controls on a n
     assert.ok(following.trim());
     await pet.click();
     await page.locator('.ks-pet-customize').click();
-    const larger = page.locator('.ks-pet-larger');
-    await larger.dblclick();
-    assert.equal(await page.locator('.ks-pet-appearance output').innerText(), '150%');
+    const larger = page.locator('.ks-pet-larger'), output = page.locator('.ks-pet-appearance output');
+    // Docked sizes up to the default 150% keep the same passage on the page.
+    assert.equal(await output.innerText(), '150%');
+    await page.locator('.ks-pet-smaller').dblclick();
+    assert.equal(await output.innerText(), '100%');
     assert.equal(await content.textContent(), initial.text);
     assert.equal(await counter.textContent(), initial.pages);
-    for (let percent = 175; percent <= 300; percent += 25) await larger.click();
+    for (let percent = 125; percent <= 300; percent += 25) await larger.click();
     assert.ok(await larger.isDisabled());
-    assert.equal((await pet.boundingBox()).width, initial.width * 3);
+    near((await pet.boundingBox()).width, initial.width * 2);
     const preview = page.locator('.ks-pet-look img');
     const cropped = await preview.evaluate(img => {
       const box = img.getBoundingClientRect(), stage = img.closest('.ks-pet-look').getBoundingClientRect();
@@ -156,8 +172,7 @@ test('changing the docked pet size preserves the passage and all controls on a n
     });
     assert.equal(cropped, false, 'the preview fits its frame at 300%');
     await page.locator('.ks-pet-back').click();
-    await enableRemindersFromMenu(page);
-    await waitForReadingReminder(page);
+    await takeStillBreak(page);
     await expectOutsideText(page, '.ks-pet-button');
     await expectOutsideText(page, '.ks-pet-bubble');
     const visible = await selectedText();
@@ -170,7 +185,7 @@ test('changing the docked pet size preserves the passage and all controls on a n
         const rect = node.getBoundingClientRect();
         return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
       });
-      assert.ok(hit, selector + ' remains reachable with a large pet and visible reminder');
+      assert.ok(hit, selector + ' remains reachable with a large pet and its bubble showing');
     }
   } finally { await context.close(); }
 });
@@ -222,30 +237,31 @@ test('appearance changes update the actual artwork, menu preview and already-ope
     const original = await preview.boundingBox();
     const artwork = other.locator('.ks-pet-button .ks-fox');
     const otherWidth = (await artwork.boundingBox()).width;
-    for (let percent = 125; percent <= 300; percent += 25) await page.locator('.ks-pet-larger').click();
+    assert.ok(await preview.evaluate(el => getComputedStyle(el).transform.startsWith('matrix(-1,')), 'the default faces left');
+    for (let percent = 175; percent <= 300; percent += 25) await page.locator('.ks-pet-larger').click();
     await page.locator('.ks-pet-mirror').click();
-    assert.equal((await preview.boundingBox()).width, original.width * 3);
-    assert.ok(await preview.evaluate(el => getComputedStyle(el).transform.startsWith('matrix(-1,')));
+    near((await preview.boundingBox()).width, original.width * 2);
+    assert.equal(await preview.evaluate(el => getComputedStyle(el).transform), 'none');
     assert.equal(await preview.evaluate(el => el.parentElement.getAnimations().length), 0);
     await other.waitForFunction(width => {
       const svg = document.querySelector('.ks-pet-button .ks-fox');
-      return svg.getBoundingClientRect().width === width && svg.getScreenCTM().a < 0;
-    }, otherWidth * 3);
+      return Math.abs(svg.getBoundingClientRect().width - width) < .01 && svg.getScreenCTM().a > 0;
+    }, otherWidth * 2);
     if (entry.protocol !== 'file:') {
       // file: storage sharing between different HTML files is browser dependent.
       await feed.waitForFunction(() => {
         const img = document.querySelector('.home-pet img');
         return img.complete && img.src.endsWith('/official-idle-poster.webp') &&
-          getComputedStyle(img).transform.startsWith('matrix(-1,');
+          getComputedStyle(img).transform === 'none';
       });
     }
     await other.locator('.ks-pet-button').click();
     await other.locator('.ks-pet-customize').click();
-    for (let percent = 275; percent >= 100; percent -= 25) await other.locator('.ks-pet-smaller').click();
+    for (let percent = 275; percent >= 150; percent -= 25) await other.locator('.ks-pet-smaller').click();
     await other.locator('.ks-pet-mirror').click();
-    await page.waitForFunction(() => document.querySelector('.ks-pet-appearance output').textContent === '100%' &&
-      document.querySelector('.ks-pet-mirror').getAttribute('aria-pressed') === 'false');
-    assert.equal((await preview.boundingBox()).width, original.width);
+    await page.waitForFunction(() => document.querySelector('.ks-pet-appearance output').textContent === '150%' &&
+      document.querySelector('.ks-pet-mirror').getAttribute('aria-pressed') === 'true');
+    near((await preview.boundingBox()).width, original.width);
     if (entry.protocol !== 'file:') await feed.locator('.home-pet img[src="assets/companion.png"]').waitFor({state: 'attached'});
   } finally { await context.close(); }
 });
@@ -343,7 +359,8 @@ test('toggling mirror previews a hop towards the new facing direction', async ()
     await page.locator('.ks-pet-button').click();
     await page.locator('.ks-pet-customize').click();
     const mirror = page.locator('.ks-pet-mirror');
-    for (const direction of [-1, 1]) {
+    // He starts facing left, so the first flip turns him right.
+    for (const direction of [1, -1]) {
       await mirror.click();
       const offset = await page.locator('.ks-pet-look span').evaluate(el => {
         const animation = el.getAnimations()[0];
@@ -385,7 +402,7 @@ test('the greeting plays the full published clip and returns to the official idl
   } finally { await context.close(); }
 });
 
-test('pet settings, timed reminders and page turns work without disrupting book controls', async () => {
+test('Kanshan\'s menu, his break and page turns work without disrupting book controls', async () => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
   try {
     const page = await context.newPage();
@@ -394,14 +411,13 @@ test('pet settings, timed reminders and page turns work without disrupting book 
     const pet = page.locator('.ks-pet-button');
     const settings = page.locator('.ks-pet-panel');
     const bubble = page.locator('.ks-pet-bubble');
-    const pop = page.locator('.ks-pet-pop');
     const counter = page.locator('.ks-counter');
     const first = await counter.textContent();
     await expectOutsideText(page, '.ks-pet-button');
     await pet.click();
     assert.ok(await settings.isVisible());
-    assert.equal(await settings.getByRole('button', { name: /安静模式|预览提醒/ }).count(), 0);
-    assert.equal(await settings.locator('.ks-pet-reminders').getAttribute('aria-pressed'), 'false');
+    assert.equal(await settings.locator('.ks-pet-heading').innerText(), '看山陪读');
+    assert.equal(await settings.getByRole('button', { name: /安静模式|预览提醒|专注提醒|接着读|考考我|陪我歇一下/ }).count(), 0);
     await page.keyboard.press('ArrowRight');
     assert.equal(await counter.textContent(), first);
     await page.keyboard.press('Escape');
@@ -415,35 +431,44 @@ test('pet settings, timed reminders and page turns work without disrupting book 
     assert.equal(await page.locator('.ks-pet').getAttribute('data-pose'), 'nuzzle');
     await page.locator('.ks-pet[data-pose="read"] .ks-fox[data-book-open]').waitFor();
 
-    // The menu reads in groups: reading, talking, company, settings.
+    // The menu reads in captioned groups: 聊天, 互动, 收藏与推荐, then the settings.
+    // 看山扭蛋机 is offered once the machine stands in the corner.
+    await page.waitForFunction(() => window.KanshanGashapon?.ready);
     await pet.click();
     const groups = await settings.locator('.ks-pet-group').evaluateAll(all => all.map(group =>
-      [group.getAttribute('aria-label'), [...group.children].map(item => item.className.replace('ks-pet-', ''))]));
-    assert.deepEqual(groups, [['读书', ['resume', 'checkin', 'box']], ['对话', ['chat']],
-      ['陪伴', ['break', 'nuzzle', 'reminders']], ['设置', ['customize']]]);
-    assert.equal(await settings.locator('.ks-pet-resume').innerText(), '接着读');
-    assert.match(await settings.locator('.ks-pet-checkin').innerText(), /^考考我/);
-    // 接着读 goes back to the ruler's bookmark; with none yet the ruler shows how to leave one.
-    await settings.locator('.ks-pet-resume').click();
-    assert.ok(await settings.isHidden());
-    assert.ok(await page.locator('#ks-ruler-panel').isVisible());
-    assert.ok(await page.locator('.ks-sentence-nav').isHidden(), 'it does not start following a sentence');
-    await page.locator('.ks-ruler-toggle').click();
-    await pet.click();
-    await enableRemindersFromMenu(page);
-    await waitForReadingReminder(page);
+      [group.getAttribute('aria-label') || document.getElementById(group.getAttribute('aria-labelledby')).textContent,
+        [...group.querySelectorAll('button')].map(item => item.className.replace('ks-pet-', ''))]));
+    assert.deepEqual(groups, [['聊天', ['chat']], ['互动', ['break', 'nuzzle']],
+      ['收藏与推荐', ['box', 'gacha']], ['设置', ['customize']]]);
+    for (const [group, names] of [['互动', ['运动一下', '摸摸头']], ['收藏与推荐', ['打开阅读盲盒', '看山扭蛋机']]]) {
+      for (const name of names) {
+        assert.ok(await settings.getByRole('group', { name: group }).getByRole('button', { name, exact: true }).isVisible(), name);
+      }
+    }
+    // The arrow keys walk the visible items only.
+    await page.keyboard.press('Home');
+    const walked = [];
+    for (let i = 0; i < 6; i++) {
+      walked.push(await page.evaluate(() => document.activeElement.className.replace('ks-pet-', '')));
+      await page.keyboard.press('ArrowDown');
+    }
+    assert.deepEqual(walked, ['chat', 'break', 'nuzzle', 'box', 'gacha', 'customize']);
+    // With reduced motion 运动一下 keeps Kanshan in place: his bubble suggests getting
+    // up, stays clear of the text, and a page turn ends the break.
+    await takeStillBreak(page);
     await expectOutsideText(page, '.ks-pet-bubble');
+    assert.equal(await bubble.locator('[role="status"]').textContent(), '起来活动一下');
+    assert.equal(await bubble.locator('.ks-pet-dismiss').innerText(), '继续阅读');
     await page.locator('.ks-next').click();
     assert.notEqual(await counter.textContent(), first);
     assert.ok(await bubble.isHidden());
-    assert.ok(await pop.isVisible(), 'the user sees a pop on the same turn');
-    assert.equal(await page.locator('.ks-pet').getAttribute('data-pose'), 'hop');
-    await pop.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.ks-pet').getAttribute('data-action'), 'turn');
+    assert.equal(await page.locator('.ks-pet').getAttribute('data-resting'), null);
     await page.locator('.ks-prev').click();
-    assert.ok(await pop.isHidden(), 'ordinary turns do not burst an absent bubble');
-    await waitForReadingReminder(page);
+    await takeStillBreak(page);
     await bubble.locator('.ks-pet-dismiss').click();
     assert.ok(await bubble.isHidden());
+    assert.ok(await pet.evaluate(el => document.activeElement === el));
     await page.locator('.ks-contents-toggle').click();
     await page.locator('.ks-contents-list button').last().click();
     assert.notEqual(await counter.textContent(), first);
@@ -524,8 +549,7 @@ test('both pets move across the viewport, retain separate positions and accept k
       await expectInsideViewport(page, bookPet);
       await bookPet.click();
       await expectInsideViewport(page, page.locator('.ks-pet-panel'));
-      await enableRemindersFromMenu(page);
-      await waitForReadingReminder(page);
+      await takeStillBreak(page);
       await expectInsideViewport(page, page.locator('.ks-pet-bubble'));
       await page.locator('.ks-pet-dismiss').click();
       await page.locator('.ks-next').click();
@@ -633,7 +657,7 @@ test('real touch drags move vertically without opening, scrolling or turning a p
   } finally { await context.close(); }
 });
 
-test('small screens and reduced motion keep both the reminder and reading controls usable', async () => {
+test('small screens and reduced motion keep both the break bubble and reading controls usable', async () => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   try {
     const page = await context.newPage();
@@ -662,28 +686,21 @@ test('small screens and reduced motion keep both the reminder and reading contro
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 740 });
       await expectOutsideText(page, '.ks-pet-button');
-      await page.locator('.ks-pet-button').click();
-      await enableRemindersFromMenu(page);
-      await waitForReadingReminder(page);
+      await takeStillBreak(page);
       await expectOutsideText(page, '.ks-pet-bubble');
       await page.locator('.ks-next').click();
-      assert.ok(await page.locator('.ks-pet-bubble').isHidden());
-      assert.ok(await page.locator('.ks-pet-pop').isHidden(), 'reduced motion still acknowledges the turn');
+      assert.ok(await page.locator('.ks-pet-bubble').isHidden(), 'a page turn ends the break');
     }
   } finally { await context.close(); }
 });
 
-test('focus reminders count foreground reading time and the visible spread, once per page', async () => {
+test('Kanshan\'s reading clock counts foreground time on the visible spread, once per page', async () => {
   const context = await browser.newContext({ viewport: { width: 900, height: 700 } });
   try {
     const page = await context.newPage();
     await page.clock.install();
     await openBook(page);
-    const bubble = page.locator('.ks-pet-bubble');
-    await page.clock.fastForward(600000);
-    assert.ok(await bubble.isHidden(), 'a reminder requires opt-in');
-    await page.locator('.ks-pet-button').click();
-    await page.locator('.ks-pet-reminders').click();
+    const pet = page.locator('.ks-pet');
     // Browsers in headless mode keep tabs visible. Deliver the same visibility events
     // that backgrounding and foregrounding the document would produce.
     await page.evaluate(() => {
@@ -691,9 +708,8 @@ test('focus reminders count foreground reading time and the visible spread, once
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    if (await page.locator('.ks-pet-panel').isVisible()) await page.keyboard.press('Escape');
     await page.clock.fastForward(600000);
-    assert.ok(await bubble.isHidden(), 'time in a background tab does not count');
+    assert.equal(await pet.getAttribute('data-dwell'), null, 'time in a background tab does not count');
     await page.evaluate(() => {
       delete document.hidden;
       delete document.visibilityState;
@@ -701,22 +717,21 @@ test('focus reminders count foreground reading time and the visible spread, once
     });
     const duration = 180000;
     await page.clock.fastForward(duration - 2000);
-    assert.ok(await bubble.isHidden(), 'three full minutes of foreground reading on this spread');
+    assert.equal(await pet.getAttribute('data-dwell'), 'blow', 'three full minutes of foreground reading on this spread');
     await page.clock.fastForward(4000);
-    // The prompt follows the pop and Kanshan's glance back at the book.
-    await bubble.waitFor({timeout: 3000});
-    assert.equal(await bubble.locator('[role="status"]').textContent(), '我们接着这句读吧');
-    await page.locator('.ks-pet-dismiss').click();
+    assert.equal(await pet.getAttribute('data-dwell'), 'pop');
     await page.clock.fastForward(duration * 2);
-    assert.ok(await bubble.isHidden(), 'dismissal silences the current spread');
+    assert.equal(await pet.getAttribute('data-dwell'), 'pop', 'once per spread');
+    assert.ok(await page.locator('.ks-pet-bubble').isHidden(), 'the bubble pops quietly, with nothing to say');
     await page.locator('.ks-next').click();
-    assert.ok(await bubble.isHidden());
-    await page.clock.fastForward(600000);
-    await bubble.waitFor({timeout: 3000});
-    await page.locator('.ks-exit').click();
-    await openBook(page);
+    assert.equal(await pet.getAttribute('data-dwell'), null, 'a new spread starts over');
+    // The open menu pauses the clock.
     await page.locator('.ks-pet-button').click();
-    assert.equal(await page.locator('.ks-pet-reminders').getAttribute('aria-pressed'), 'true');
+    await page.clock.fastForward(600000);
+    assert.equal(await pet.getAttribute('data-dwell'), null);
+    await page.keyboard.press('Escape');
+    await page.clock.fastForward(duration + 2000);
+    assert.equal(await pet.getAttribute('data-dwell'), 'pop');
   } finally { await context.close(); }
 });
 
@@ -773,16 +788,19 @@ test('Kanshan blows a bubble after five seconds on a spread, lets it go on a tur
     const middle = await after(32000);
     const late = await after(113000);
     assert.ok(middle > tenth && late > middle && late >= 85 * k && late <= 88 * k, `bubble radii: ${tenth}, ${middle}, ${late}`);
-    // Full grown, it hangs in front of his nose, never up over his head, and
-    // stays inside the window.
+    // Full grown, it rises up and forward from his mouth instead of hanging
+    // down, is painted over the book and his paws, and stays inside the window.
     const placed = await page.evaluate(() => {
       const bubble = document.querySelector('.ks-pet .ks-bubble');
       const angle = bubble.querySelector('.ks-bubble-body').transform.baseVal.consolidate().matrix;
       const box = bubble.querySelector('.ks-bubble-film').getBoundingClientRect();
+      const book = document.querySelector('.ks-pet .ks-book-spine');
       return { angle: Math.atan2(angle.b, angle.a) * 180 / Math.PI,
+        onTop: !!(book.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING),
         inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight };
     });
-    assert.ok(placed.angle >= -15 && placed.angle <= 96, `bubble direction: ${placed.angle}°`);
+    assert.ok(placed.angle >= -100 && placed.angle < 0, `the bubble grows upward: ${placed.angle}°`);
+    assert.ok(placed.onTop, 'the bubble is drawn on the top layer');
     assert.ok(placed.inside, 'the full bubble stays inside the window');
 
     await page.locator('.ks-next').click();
@@ -794,49 +812,6 @@ test('Kanshan blows a bubble after five seconds on a spread, lets it go on a tur
     assert.equal(await pet.getAttribute('data-dwell'), 'pop');
     await page.waitForTimeout(1500);
     assert.equal(await radius(), 0);
-    assert.ok(await page.locator('.ks-pet-bubble').isHidden(), 'without 专注提醒 the bubble pops quietly');
+    assert.ok(await page.locator('.ks-pet-bubble').isHidden(), 'the bubble pops quietly, with nothing to say');
   } finally { await context.close(); }
-});
-
-test('voluntary recall follows the selected chapter and returns keyboard focus without moving the spread', async () => {
-  for (const [sample, hasChapters] of [['d-opsd', true], ['answer-2015846048724181278', false]]) {
-    const context = await browser.newContext({ reducedMotion: 'reduce' });
-    try {
-      const url = new URL(entry.href);
-      url.searchParams.set('sample', sample);
-      const page = await context.newPage();
-      await page.goto(url.href);
-      await page.locator('#open-reader').click();
-      const ribbon = page.locator('.ks-contents-toggle');
-      let expectedHeading;
-      if (hasChapters) {
-        await ribbon.click();
-        const chapter = page.locator('.ks-contents-list button').last();
-        expectedHeading = await chapter.textContent();
-        await chapter.click();
-      } else {
-        assert.ok(await ribbon.isHidden());
-      }
-      const counter = page.locator('.ks-counter');
-      const before = await counter.textContent();
-      const pet = page.locator('.ks-pet-button'), trigger = page.locator('.ks-pet-checkin');
-      const question = page.locator('.ks-pet-question');
-      await pet.click();
-      assert.ok(await question.isHidden(), 'opening the pet alone does not ask a question');
-      await trigger.click();
-      assert.ok(await question.evaluate(el => el === document.activeElement));
-      const prompt = await question.textContent();
-      if (hasChapters) assert.ok(prompt.includes(expectedHeading));
-      else assert.equal(prompt, '刚才读到的内容里，你记住了哪一个要点？');
-      await page.keyboard.press('Escape');
-      assert.ok(await trigger.evaluate(el => el === document.activeElement));
-      await page.keyboard.press('Enter');
-      await page.keyboard.press('ArrowDown');
-      assert.ok(await page.locator('.ks-pet-checkin-done').evaluate(el => el === document.activeElement));
-      await page.keyboard.press('Enter');
-      assert.ok(await pet.evaluate(el => el === document.activeElement));
-      assert.ok(await page.locator('.ks-pet-panel').isHidden());
-      assert.equal(await counter.textContent(), before);
-    } finally { await context.close(); }
-  }
 });

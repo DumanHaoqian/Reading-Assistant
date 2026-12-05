@@ -5,7 +5,9 @@
   const outfits = ['original', 'scarf', 'vest'];
   const sizeKey = 'kanshan.pet.size', mirrorKey = 'kanshan.pet.mirrored';
   const outfitKey = 'kanshan.pet.outfit';
-  let size = 100, mirrored = false, outfit = 'original';
+  // Kanshan starts at 150% facing left, towards the page, until the reader picks otherwise.
+  const defaults = Object.freeze({ size: 150, mirrored: true });
+  let size = defaults.size, mirrored = defaults.mirrored, outfit = 'original';
 
   function render() {
     const root = document.documentElement;
@@ -17,8 +19,9 @@
   function restore() {
     try {
       const saved = Number(localStorage.getItem(sizeKey));
-      size = sizes.includes(saved) ? saved : 100;
-      mirrored = localStorage.getItem(mirrorKey) === 'true';
+      size = sizes.includes(saved) ? saved : defaults.size;
+      const savedMirror = localStorage.getItem(mirrorKey);
+      mirrored = savedMirror === null ? defaults.mirrored : savedMirror === 'true';
       const savedOutfit = localStorage.getItem(outfitKey);
       outfit = outfits.includes(savedOutfit) ? savedOutfit : 'original';
     } catch { /* Keep this tab's preferences when storage is unavailable. */ }
@@ -38,6 +41,7 @@
         : 'assets/kanshan/wardrobe-' + outfit + '-poster.webp';
     },
     sizes,
+    defaults,
     setSize(value) {
       if (sizes.includes(value) && value !== size) {
         size = value;

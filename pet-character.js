@@ -60,6 +60,10 @@
     const tail = (count - 10) / (fullBreaths - 10);
     return 50 + (maxRadius - 50) * (2.8 * tail / (1 + 1.8 * tail));
   }
+  // The bubble rises up-forward from his mouth, so his eyes follow it there.
+  function bubbleGaze(radius) {
+    return [1.1 + .05 * radius, -.4 - .018 * radius];
+  }
 
   // The body, near eye and occasional far eye all come from the same official frame.
   function makeFace(host, id) {
@@ -83,7 +87,6 @@
         ${eyePattern(0)}${eyePattern(1)}
       </defs>
       <g class="ks-fox-motion"><g class="ks-fox-body">
-        <g class="ks-fox-head">${window.KanshanBubble ? window.KanshanBubble.markup(id) : ''}</g>
         <g class="ks-fox-base" style="--ks-lower-clip:url(#${id}-lower);--ks-sleeves-mask:url(#${id}-book-sleeves)">
           <g clip-path="url(#${id}-frame)">
             <g class="ks-fox-anchor"><g id="${id}-art">
@@ -101,6 +104,7 @@
           ${eye(0)}${eye(1)}
         </g>
         ${window.KanshanBook.markup(id)}
+        <g class="ks-fox-head">${window.KanshanBubble ? window.KanshanBubble.markup(id) : ''}</g>
       </g></g></svg>`;
     const svg = sprite.firstElementChild;
     return {
@@ -219,8 +223,8 @@
           }
           frame.radius = bubbleRadius(exhaledBreaths(breathing), dwell.availableBreaths);
         }
-        // Eyes on the bubble, edging outward as it grows.
-        frame.gaze = [1.1 + .07 * frame.radius, .9];
+        // Eyes on the bubble, edging forward and up as it grows.
+        frame.gaze = bubbleGaze(frame.radius);
         dwell.frame = frame;
         return frame;
       }
@@ -238,7 +242,7 @@
       frame.pop = t < popTime ? t / popTime : null;
       frame.radius = frame.pop === null ? 0 : dwell.radius;
       frame.stretch = dwell.stretch;
-      frame.gaze = t < 180 ? [1.1 + .07 * dwell.radius, .9] : [-.3, 2.3];
+      frame.gaze = t < 180 ? bubbleGaze(dwell.radius) : [-.3, 2.3];
       frame.settling = true;
       frame.lift = .35 * (1 - smooth(clamp01((t - 300) / 450)));
       frame.lower = dwell.lower * (1 - smooth(clamp01((t - 380) / 520)));

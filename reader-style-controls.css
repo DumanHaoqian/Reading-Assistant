@@ -55,37 +55,21 @@
 .ks-style-tools { grid-area: options; position: relative; justify-self: end; }
 .ks-reader .ks-style-tools > button { gap: 5px; padding-inline: 8px; }
 .ks-reader[data-theme="day"] .ks-style-sun, .ks-reader[data-theme="night"] .ks-style-moon { display: none; }
-.ks-reader .ks-style-tools > button[aria-expanded="true"] { background: var(--style-track); color: var(--desk-ink); }
-.ks-style-panel {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + 9px);
-  right: 0;
-  width: min(268px, calc(100vw - 24px));
-  max-height: min(390px, calc(100dvh - 130px));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 8px 14px;
-  border: 1px solid var(--style-border);
-  border-radius: 11px;
-  background: var(--style-bar);
-  color: var(--desk-ink);
-  box-shadow: 0 8px 30px #233d5c2b;
+/* A small cartoon picture before each style and the reading ruler among them. */
+.ks-reader .ks-style-switch :is(button, .ks-ruler-toggle) { gap: 6px; }
+.ks-reader .ks-mode-icon { display: inline-grid; flex: none; width: 18px; height: 18px; }
+.ks-reader .ks-mode-icon svg { width: 18px; height: 18px; stroke: none; }
+/* The ruler works over whichever style is chosen: it lights up with its four
+   bands underneath instead of taking the selection away from the style. */
+.ks-style-switch > .ks-ruler-tools { display: flex; }
+.ks-reader .ks-style-switch .ks-ruler-toggle { min-height: 36px; padding-inline: 11px; font-weight: 400; }
+.ks-reader .ks-style-switch .ks-ruler-toggle[data-active="true"] {
+  background: var(--style-selected) linear-gradient(to right, #efafc1 25%, #eadd8a 25% 50%, #efbc96 50% 75%, #a1cdbe 75%) no-repeat center bottom 3px / calc(100% - 22px) 3px;
+  color: var(--style-selected-ink);
+  box-shadow: 0 1px 4px #2d425526;
+  font-weight: 650;
 }
-.ks-style-panel label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  font-size: 14px;
-}
-.ks-style-panel input { accent-color: var(--style-focus); margin: 0; }
-.ks-style-panel input[type="checkbox"] { width: 16px; height: 16px; }
-.ks-style-panel label:has(input:disabled) { opacity: .56; }
-.ks-style-panel .ks-style-ratio { padding-left: 26px; font-size: 13px; }
-.ks-style-ratio input { flex: 1; width: 0; min-width: 0; }
-.ks-style-ratio output { min-width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
-.ks-style-panel input:focus-visible { outline: 2px solid var(--style-focus); outline-offset: 3px; }
+.ks-reader .ks-style-switch .ks-ruler-toggle[aria-expanded="true"] { background-color: var(--style-selected); color: var(--style-selected-ink); }
 .ks-style-legend {
   flex: none;
   align-self: center;
@@ -96,7 +80,7 @@
   font: 12px/1.6 var(--ui);
 }
 .ks-style-legend span { padding: 0 5px; border-radius: 3px; }
-.ks-reader :is(.ks-style-panel, .ks-style-panel > div, .ks-style-legend)[hidden] { display: none; }
+.ks-reader .ks-style-legend[hidden] { display: none; }
 
 .ks-reader[data-style="ink"] .ks-body { font-family: var(--ui); }
 .ks-reader .rps-phrase {
@@ -177,10 +161,10 @@
     gap: 2px 7px;
     padding: 4px 12px 7px;
   }
-  .ks-style-switch { width: 100%; justify-self: center; max-width: 420px; }
-  .ks-style-switch button { flex: 1; }
-  .ks-style-tools { position: static; }
-  .ks-style-panel { top: 100%; right: 12px; }
+  .ks-style-switch { position: relative; width: 100%; justify-self: center; max-width: 460px; }
+  .ks-style-switch > button, .ks-style-switch > .ks-ruler-tools { flex: 1; }
+  .ks-style-switch > .ks-ruler-tools { position: static; }
+  .ks-reader .ks-style-switch .ks-ruler-toggle { flex: 1; }
   .ks-style-legend { margin-bottom: 4px; }
 }
 @media (max-width: 700px) {
@@ -189,9 +173,14 @@
 @media (max-width: 420px) {
   .ks-style-tools > button span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .ks-reader .ks-style-tools > button { min-width: 40px; }
+  .ks-reader .ks-style-switch :is(button, .ks-ruler-toggle) { gap: 3px; padding-inline: 4px; font-size: 12px; }
+  .ks-reader .ks-mode-icon, .ks-reader .ks-mode-icon svg { width: 15px; height: 15px; }
+}
+@media (max-width: 345px) {
+  .ks-reader .ks-mode-icon { display: none; }
 }
 @media (pointer: coarse) {
-  .ks-reader .ks-style-switch button, .ks-reader .ks-style-tools > button, .ks-style-panel label { min-height: 44px; }
+  .ks-reader .ks-style-switch button, .ks-reader .ks-style-tools > button { min-height: 44px; }
 }
 @media (forced-colors: active) {
   .ks-reader .ks-style-switch [aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -3px; }

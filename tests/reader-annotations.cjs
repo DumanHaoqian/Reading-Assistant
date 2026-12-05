@@ -67,7 +67,9 @@ for (const sample of ['d-opsd', 'su-yang', 'atr', 'lu-xun']) {
       assert.deepEqual(audit.invalid, []);
       assert.deepEqual(audit.broken, []);
       await page.locator('#open-reader').click();
-      assert.equal(await page.locator('.ks-sentence-nav').isHidden(), true, 'no sentence is followed until 高亮当前句 is picked');
+      assert.ok(await page.locator('.ks-sentence-nav').isVisible(), '↑ ↓ are offered in every page style');
+      assert.equal(await page.evaluate(() => CSS.highlights.has('ks-follow-sentence')), false,
+        'no sentence is marked until ↑ ↓ or 高亮当前句');
       assert.equal(await page.getByRole('button', {name: '彩字批注', exact: true}).getAttribute('aria-pressed'), 'true');
 
       // Rebuild the entire book, tracking each marked UTF-16 interval across page breaks.

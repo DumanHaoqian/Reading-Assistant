@@ -5,46 +5,33 @@
   const reader = document.querySelector('.ks-reader');
   if (!source || !reader) return;
 
-  const prefix = 'kanshan.pet.';
-  function preference(name) {
-    try { return localStorage.getItem(prefix + name); } catch { return null; }
-  }
-  function save(name, value) {
-    try { localStorage.setItem(prefix + name, String(value)); } catch { /* Keep this session's choice. */ }
-  }
-
   source.innerHTML = '<span class="ks-pet-sprite" aria-hidden="true"></span><b class="ks-pet-label" aria-hidden="true">陪读</b>';
 
   const pet = document.createElement('div');
   pet.className = 'ks-pet';
   pet.innerHTML = `
-    <button type="button" class="ks-pet-button" aria-label="刘看山陪读设置" title="刘看山陪读设置"
+    <button type="button" class="ks-pet-button" aria-label="看山陪读" title="看山陪读"
       aria-expanded="false" aria-controls="ks-pet-panel"><span class="ks-pet-sprite" aria-hidden="true"></span></button>
     <section class="ks-pet-panel" id="ks-pet-panel" aria-labelledby="ks-pet-heading" hidden>
-      <h2 class="ks-pet-heading" id="ks-pet-heading">刘看山陪读</h2>
+      <h2 class="ks-pet-heading" id="ks-pet-heading">看山陪读</h2>
       <div class="ks-pet-menu">
-      <div class="ks-pet-group" role="group" aria-label="读书">
-      <button type="button" class="ks-pet-resume">接着读</button>
-      <button type="button" class="ks-pet-checkin" aria-controls="ks-pet-recall">考考我<span aria-hidden="true">›</span></button>
-      <button type="button" class="ks-pet-box" title="看山按你收藏的句子，挑一篇知乎文章装进盲盒" hidden>打开阅读盲盒</button>
-      </div>
-      <div class="ks-pet-group" role="group" aria-label="对话">
+      <div class="ks-pet-group" role="group" aria-labelledby="ks-pet-talk">
+      <p class="ks-pet-caption" id="ks-pet-talk">聊天</p>
       <button type="button" class="ks-pet-chat" aria-controls="ks-agent-chat" hidden>和看山聊聊<span aria-hidden="true">›</span></button>
       </div>
-      <div class="ks-pet-group" role="group" aria-label="陪伴">
-      <button type="button" class="ks-pet-break">陪我歇一下</button>
+      <div class="ks-pet-group" role="group" aria-labelledby="ks-pet-play">
+      <p class="ks-pet-caption" id="ks-pet-play">互动</p>
+      <button type="button" class="ks-pet-break" title="看山跑一圈，你也起来活动一下">运动一下</button>
       <button type="button" class="ks-pet-nuzzle">摸摸头</button>
-      <button type="button" class="ks-pet-reminders" aria-pressed="false" title="超过本页预计阅读时间两分钟时提醒一次">
-        <span class="ks-pet-option-label">专注提醒</span><span class="ks-pet-option-value" aria-hidden="true"></span></button>
+      </div>
+      <div class="ks-pet-group" role="group" aria-labelledby="ks-pet-picks">
+      <p class="ks-pet-caption" id="ks-pet-picks">收藏与推荐</p>
+      <button type="button" class="ks-pet-box" title="看山按你收藏的句子，挑一篇知乎文章装进盲盒" hidden>打开阅读盲盒</button>
+      <button type="button" class="ks-pet-gacha" title="看山去扭一颗扭蛋，里面是你收藏过的一句话" hidden>看山扭蛋机</button>
       </div>
       <div class="ks-pet-group" role="group" aria-label="设置">
       <button type="button" class="ks-pet-customize" aria-controls="ks-pet-appearance">设置刘看山<span aria-hidden="true">›</span></button>
       </div>
-      </div>
-      <div class="ks-pet-recall" id="ks-pet-recall" hidden>
-        <p class="ks-pet-question" tabindex="-1" aria-live="polite"></p>
-        <p class="ks-pet-checkin-hint">可以在心里回答，也可以直接跳过。</p>
-        <button type="button" class="ks-pet-checkin-done">继续阅读</button>
       </div>
       <div class="ks-pet-appearance" id="ks-pet-appearance" hidden>
         <div class="ks-pet-look" aria-hidden="true"><span><img src="assets/kanshan/official-idle-poster.webp" alt=""></span></div>
@@ -67,38 +54,32 @@
       </div>
     </section>
     <div class="ks-pet-bubble" hidden><span role="status"></span>
-      <button type="button" class="ks-pet-dismiss" aria-label="收起气泡" title="收起气泡">×</button></div>
-    <span class="ks-pet-pop" aria-hidden="true" hidden></span>`;
+      <button type="button" class="ks-pet-dismiss" aria-label="收起气泡" title="收起气泡">×</button></div>`;
   reader.querySelector('.ks-footer').append(pet);
   const find = name => pet.querySelector('.ks-pet-' + name);
-  const button = find('button'), panel = find('panel'), bubble = find('bubble'), pop = find('pop');
-  const remindersButton = find('reminders');
-  const appearance = find('appearance'), customize = find('customize');
-  const menu = find('menu'), recall = find('recall'), checkin = find('checkin'), question = find('question');
+  const button = find('button'), panel = find('panel'), bubble = find('bubble');
+  const appearance = find('appearance'), customize = find('customize'), menu = find('menu'), gacha = find('gacha');
   const outfits = find('outfits'), previewImage = find('look').querySelector('img');
   let requestedPoster = previewImage.getAttribute('src');
   const smaller = find('smaller'), larger = find('larger'), mirror = find('mirror');
   const status = bubble.querySelector('[role="status"]');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-  let reminders = preference('reminders') === 'true';
   const petAppearance = window.KanshanAppearance;
   let reading = false, contentsOpen = false, agentOpen = false, turnSerial = 0;
   let signature = null, elapsed = 0, startedAt = null, notified = false, blowing = false;
-  let clockTimer, blowTimer, promptTimer, poseTimer, blinkTimer, position;
+  let clockTimer, blowTimer, poseTimer, blinkTimer, position;
   let roaming, stillBreak = false;
   const dismiss = find('dismiss');
   // Foreground time on one spread. After a few settled seconds Kanshan lowers
   // the book and blows a bubble; at the deadline it pops and he looks back at
-  // the page. With 专注提醒 on he then suggests picking up the sentence again.
+  // the page.
   const blowAfter = 5000, deadline = 180000;
-  const promptDelay = window.KanshanCharacter.timing?.promptAt ?? 700;
   pet.dataset.lively = '';
 
   function rest() {
     clearTimeout(poseTimer);
     clearTimeout(blinkTimer);
-    pop.hidden = true;
     pet.dataset.pose = reading ? 'read' : 'idle';
     source.dataset.pose = 'idle';
     delete pet.dataset.action;
@@ -115,12 +96,7 @@
     target.dataset.pose = pose;
     target.dataset.action = action;
     if (action === 'turn') target.dataset.turnSerial = String(++turnSerial);
-    if (pose === 'hop') pop.hidden = false;
     poseTimer = setTimeout(rest, duration);
-  }
-  function renderReminderPreference() {
-    remindersButton.setAttribute('aria-pressed', String(reminders));
-    remindersButton.querySelector('.ks-pet-option-value').textContent = reminders ? '开' : '关';
   }
 
   function renderAppearance() {
@@ -152,9 +128,8 @@
     delete panel.dataset.pinned;
     menu.hidden = view !== menu;
     appearance.hidden = view !== appearance;
-    recall.hidden = view !== recall;
     panel.scrollTop = 0;
-    find('heading').textContent = view === appearance ? '设置刘看山' : view === recall ? '考考我' : '刘看山陪读';
+    find('heading').textContent = view === appearance ? '设置刘看山' : '看山陪读';
     position?.refresh();
     if (view === appearance) {
       // Keep repeated +/- clicks under the pointer as the character changes size.
@@ -183,31 +158,10 @@
     (smaller.disabled ? larger : smaller).focus();
   });
   function backToMenu() {
-    const opener = recall.hidden ? customize : checkin;
     showPanelView(menu);
-    opener.focus();
+    customize.focus();
   }
   find('back').addEventListener('click', backToMenu);
-  // 考考我: Kanshan writes a question about the section just read when the chat
-  // service is on; otherwise, or if he cannot, the question follows the chapter title.
-  let recallTicket = 0;
-  checkin.addEventListener('click', async () => {
-    const heading = reader.querySelector('.ks-contents-list [aria-current="location"]')?.textContent.trim();
-    const fallback = heading ? `读完「${heading}」，你会怎样用一句话概括这一节？` : '刚才读到的内容里，你记住了哪一个要点？';
-    const agent = window.KanshanReaderAgent, section = window.KanshanReaderSection?.read();
-    const ticket = ++recallTicket, asking = !!(agent?.canAsk?.() && section);
-    question.textContent = asking ? '看山在想一个问题…' : fallback;
-    question.toggleAttribute('aria-busy', asking);
-    showPanelView(recall);
-    question.focus({preventScroll: true});
-    if (!asking) return;
-    const asked = await agent.recallQuestion(section);
-    if (ticket !== recallTicket) return;
-    question.removeAttribute('aria-busy');
-    question.textContent = asked || fallback;
-    position?.refresh();
-  });
-  find('checkin-done').addEventListener('click', () => setPanel(false));
   outfits.addEventListener('change', event => petAppearance.setOutfit(event.target.value));
   for (const [control, direction] of [[smaller, -1], [larger, 1]]) {
     control.addEventListener('click', () => {
@@ -274,16 +228,10 @@
     notified = true;
     blowing = false;
     pet.dataset.dwell = 'pop';
-    // Wait for the pop and the glance down at the book before speaking.
-    clearTimeout(promptTimer);
-    promptTimer = setTimeout(() => {
-      if (reading && reminders && notified && !document.hidden && panel.hidden && !contentsOpen && !agentOpen && !pet.hasAttribute('data-resting')) showReminder();
-    }, reduceMotion.matches ? 0 : promptDelay);
   }
-  // A new page, or a fresh start after changing the reminder setting.
+  // A new page starts the clock from zero.
   function restartClock() {
     stopClock();
-    clearTimeout(promptTimer);
     elapsed = 0;
     notified = false;
     blowing = false;
@@ -292,16 +240,11 @@
   function setPage(detail) {
     signature = detail.signature;
   }
-  function hideReminder() {
+  function hideBubble() {
     const returnFocus = bubble.contains(document.activeElement) && reading && reader.open;
     bubble.hidden = true;
     status.textContent = '';
     if (returnFocus) button.focus({preventScroll: true});
-  }
-  function showReminder() {
-    bubble.hidden = false;
-    status.textContent = '我们接着这句读吧';
-    position?.refresh();
   }
   function setResting(active) {
     pet.toggleAttribute('data-resting', active);
@@ -311,21 +254,22 @@
     roaming?.cancel();
     if (!stillBreak) return;
     stillBreak = false;
-    hideReminder();
+    hideBubble();
     delete bubble.dataset.break;
     dismiss.textContent = '×';
     dismiss.title = '收起气泡';
     dismiss.setAttribute('aria-label', dismiss.title);
     setResting(false);
   }
+  // 运动一下: Kanshan runs a lap of the screen. With reduced motion, or on a
+  // crowded screen, he stays put and suggests the reader gets up for a moment.
   find('break').addEventListener('click', () => {
     setPanel(false);
     if (roaming?.start('break')) return;
-    // Reduced motion or a crowded screen can use a stationary reading break.
     stillBreak = true;
     setResting(true);
     bubble.dataset.break = '';
-    status.textContent = '歇一会儿';
+    status.textContent = '起来活动一下';
     dismiss.textContent = '继续阅读';
     dismiss.title = '继续阅读';
     dismiss.setAttribute('aria-label', dismiss.title);
@@ -339,7 +283,7 @@
     if (!reading || document.hidden || contentsOpen || agentOpen) return;
     if (!panel.hidden) setPanel(false, false);
     endBreak();
-    hideReminder();
+    hideBubble();
     if (roaming?.start('errand', detail)) detail.runner = roaming.errand;
   });
   document.addEventListener('ks:source-located', ({detail}) => {
@@ -353,12 +297,13 @@
     showPanelView(menu);
     button.setAttribute('aria-expanded', String(open));
     if (open) {
-      hideReminder();
+      hideBubble();
       play('wave', 700);
-      // 接着读 goes back to the reading ruler's bookmark; its title quotes the sentence.
-      const saved = reader.querySelector('.ks-ruler-resume');
-      find('resume').title = saved && !saved.disabled ? saved.title : '还没有书签：打开阅读尺，点一句正文就能记住读到哪';
-      panel.querySelector('button:enabled').focus({preventScroll: true});
+      // The capsule machine is offered while it stands in the corner (a narrow
+      // window can leave no room for it).
+      const machine = reader.querySelector('.ks-gacha');
+      gacha.hidden = !(window.KanshanGashapon?.ready && machine?.getClientRects().length);
+      panel.querySelector('button:enabled:not([hidden])').focus({preventScroll: true});
     } else {
       if (returnFocus) button.focus({preventScroll: true});
       rest();
@@ -378,34 +323,17 @@
   pet.addEventListener('ks:pet-menu', () => setPanel(true));
   pet.addEventListener('ks:agent-panel', event => {
     agentOpen = event.detail.open;
-    if (agentOpen) { endBreak(); hideReminder(); }
+    if (agentOpen) { endBreak(); hideBubble(); }
     syncClock();
-  });
-  remindersButton.addEventListener('click', () => {
-    reminders = !reminders;
-    save('reminders', reminders);
-    restartClock();
-    hideReminder();
-    renderReminderPreference();
-    syncClock();
-  });
-  // The same as the reading ruler's 接着读: back to the bookmarked sentence, marked.
-  // Without a bookmark the ruler's own panel shows how to leave one.
-  find('resume').addEventListener('click', () => {
-    setPanel(false, false);
-    const saved = reader.querySelector('.ks-ruler-resume');
-    if (saved && !saved.disabled) {
-      saved.click();
-      button.focus({preventScroll: true});
-      return;
-    }
-    const ruler = reader.querySelector('.ks-ruler-toggle');
-    if (ruler.getAttribute('aria-expanded') !== 'true') ruler.click();
-    ruler.focus({preventScroll: true});
   });
   find('box').addEventListener('click', () => {
     setPanel(false, false);
     window.KanshanReadingBox?.open();
+  });
+  // The same as tapping the machine: Kanshan runs over and turns the knob.
+  gacha.addEventListener('click', () => {
+    setPanel(false, false);
+    window.KanshanGashapon?.turn();
   });
   find('nuzzle').addEventListener('click', () => {
     setPanel(false);
@@ -416,7 +344,7 @@
   });
   dismiss.addEventListener('click', () => {
     if (stillBreak) { endBreak(); return; }
-    hideReminder();
+    hideBubble();
     rest();
   });
   pet.addEventListener('keydown', event => {
@@ -428,7 +356,7 @@
     } else if (event.key === 'Home' || event.key === 'End' ||
                (['ArrowDown', 'ArrowUp'].includes(event.key) && !outfits.contains(event.target))) {
       event.preventDefault();
-      const options = Array.from(panel.querySelectorAll(':scope > div:not([hidden]) :is(button:enabled, input:checked)'));
+      const options = Array.from(panel.querySelectorAll(':scope > div:not([hidden]) :is(button:enabled:not([hidden]), input:checked)'));
       let next = options.indexOf(document.activeElement) + (event.key === 'ArrowUp' ? -1 : 1);
       if (event.key === 'Home') next = 0;
       if (event.key === 'End') next = options.length - 1;
@@ -468,20 +396,18 @@
         reading = false;
         endBreak();
         restartClock();
-        hideReminder();
+        hideBubble();
         setPanel(false, false);
         break;
       case 'turn': {
         if (!reading) break;
         endBreak();
-        const hadBubble = !bubble.hidden;
-        hideReminder();
-        // Removing the bubble in the same task as the turn lets it deflate as the paw moves in.
+        // Restarting the clock in the same task as the turn lets the reading
+        // bubble deflate as the paw moves in.
         restartClock();
         setPage(detail);
         pet.dataset.direction = detail.direction < 0 ? 'left' : 'right';
-        if (hadBubble) play('hop', 680);
-        else play('read', window.KanshanBook?.turnDuration ?? 980, 'turn');
+        play('read', window.KanshanBook?.turnDuration ?? 980, 'turn');
         syncClock();
         break;
       }
@@ -554,7 +480,6 @@
       }
     },
   });
-  renderReminderPreference();
   document.addEventListener('ks:appearance', renderAppearance);
   renderAppearance();
   rest();

@@ -30,7 +30,7 @@
         <input class="ks-progress-slider" type="range" min="1" max="1" value="1"
           aria-label="阅读进度" title="拖动跳页，也可以用左右方向键微调" disabled>
       </div>
-      <div class="ks-modes" role="group" aria-label="阅读尺">
+      <div class="ks-modes" role="group" aria-label="逐句阅读">
         <span class="ks-sentence-nav" role="group" aria-label="逐句移动" hidden>
           <button class="ks-sentence-prev" aria-label="上一句" aria-keyshortcuts="ArrowUp" title="上一句（↑）">${icon('M12 20V4 M5 11 L12 4 L19 11')}</button>
           <button class="ks-sentence-next" aria-label="下一句" aria-keyshortcuts="ArrowDown" title="下一句（↓）">${icon('M12 4V20 M5 13 L12 20 L19 13')}</button>
@@ -76,7 +76,9 @@
   let bookBlocks = [], annotationKey = '';
   let anchor = { block: 0, offset: 0 };
   let previousOverflow, previousFocus;
-  let sentences = [], currentSentence = -1, following = false;
+  // following: one sentence is marked and ↑ ↓ move it. 高亮当前句 always marks
+  // it; with the ruler off, the first ↑ ↓ (stepping) starts marking it.
+  let sentences = [], currentSentence = -1, following = false, stepping = false;
   let chapters = [];
   let companionActive = false;
   let visibleSpread = { signature: '', text: '' };
@@ -97,7 +99,8 @@
   const loadedMedia = new Set();
   const ruler = window.KanshanReaderRuler.create({
     reader, leaves, step, textNodes, textRange, caretAt, offsetWithin, sentenceAt, navigate: navigateToRuler,
-    onMode: mode => setFollowing(mode === 'sentence'), canHighlight: !!(window.CSS?.highlights && window.Highlight),
+    onMode: mode => setFollowing(mode === 'sentence' || (mode === 'off' && stepping)),
+    canHighlight: !!(window.CSS?.highlights && window.Highlight),
   });
 
   function notifyCompanion(type, extra = {}) {
@@ -233,13 +236,19 @@
       (s.block===anchor.block && s.start>=anchor.offset));
     return (next<0 ? sentences.length : next)+(direction<0 ? -1 : 0);
   }
+  // The sentence the page marks: the highlighted one, or the one under the ruler's bands.
+  function markedSentence() {
+    if (following) return currentSentence;
+    return ruler.mode() === 'off' ? -1 : ruler.current();
+  }
   function renderFollow(showSource=false) {
     renderSaveButton();
     if (!window.CSS?.highlights) return;
     CSS.highlights.delete(followHighlight);
     const sentence=sentences[currentSentence];
-    get('.ks-sentence-prev').disabled=!sentences[adjacentSentence(-1)];
-    get('.ks-sentence-next').disabled=!sentences[adjacentSentence(1)];
+    const marked=markedSentence(), near=d=>marked>=0 ? marked+d : adjacentSentence(d);
+    get('.ks-sentence-prev').disabled=!sentences[near(-1)];
+    get('.ks-sentence-next').disabled=!sentences[near(1)];
     if (!following || !sentence) return;
     let ranges=[];
     if (showSource) {
@@ -324,8 +333,9 @@
     return true;
   }
   function renderSaveButton() {
-    const saved = following && currentSentence >= 0 && !!collection && isSaved(currentSentence);
-    saveButton.disabled = !collection || !following || currentSentence < 0;
+    const marked = markedSentence();
+    const saved = marked >= 0 && !!collection && isSaved(marked);
+    saveButton.disabled = !collection || marked < 0;
     saveButton.setAttribute('aria-pressed', String(saved));
     saveButton.setAttribute('aria-label', saved ? '取消收藏这句' : '收藏这句');
   }
@@ -448,7 +458,8 @@
     clear: clearDiscussion,
   };
   saveButton.addEventListener('click', () => {
-    if (following && currentSentence >= 0) toggleSaved([currentSentence]);
+    const marked = markedSentence();
+    if (marked >= 0) toggleSaved([marked]);
   });
   document.addEventListener('ks:collection', () => { renderSaved(); renderSaveButton(); });
   // The machine's slips can send the reader back to a saved sentence.
@@ -661,20 +672,6 @@
   function chapterAt(block) {
     return chapters.findLast(chapter => chapter.block <= block);
   }
-  // 考考我 asks about the section just read: from its heading to the end of this spread.
-  window.KanshanReaderSection = {
-    read() {
-      const last = reader.open && pages[Math.min(first + step(), pages.length) - 1]?.at(-1);
-      if (!last) return null;
-      const chapter = chapterAt(anchor.block);
-      const parts = [];
-      for (let i = Math.min(chapter?.block ?? 0, last.block); i <= last.block; i++) {
-        parts.push(i === last.block ? blocks[i].text.slice(0, last.end) : blocks[i].text);
-      }
-      const text = parts.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-      return text ? { heading: chapter?.button.textContent.trim() || '', text: text.slice(-8000) } : null;
-    },
-  };
   function updateChapterSelection() {
     const active = chapterAt(anchor.block);
     for (const chapter of chapters) {
@@ -910,10 +907,11 @@
     ruler.open(pinKey(), blocks, sentences, window.READING_WORD_WEIGHTS?.[source.dataset.sampleId]);
     anchor=resumePin() || currentSourceAnchor();
     currentSentence=sentenceAt(anchor);
-    // The reading ruler's 高亮当前句 follows one sentence at a time.
+    // ↑ ↓ and the footer's arrows step through sentences in every page style.
+    stepping = false;
     following = ruler.mode() === 'sentence' && sentences.length > 0;
-    reader.classList.toggle('ks-following', following);
-    get('.ks-sentence-nav').hidden = !following;
+    reader.classList.toggle('ks-has-sentences', sentences.length > 0);
+    get('.ks-sentence-nav').hidden = !sentences.length;
     const title = document.getElementById('question-title')?.textContent.trim() || '知乎回答';
     const author = document.querySelector('[data-reader-author]')?.textContent.trim() || '';
     bookTitle = title;
@@ -982,15 +980,27 @@
     on = on && sentences.length > 0;
     if (on === following) return;
     following = on;
-    reader.classList.toggle('ks-following', following);
-    get('.ks-sentence-nav').hidden = !following;
     if (!reader.open) return;
     if (following) chooseVisibleSentence();
     renderFollow(); rememberPin();
     notifyCompanion('follow');
   }
-  get('.ks-sentence-prev').onclick=()=>moveSentence(-1);
-  get('.ks-sentence-next').onclick=()=>moveSentence(1);
+  // ↑ ↓ in any page style. Under the ruler's bands they move its marker; otherwise
+  // the first press marks the sentence being read and later presses move it.
+  function stepSentence(direction) {
+    const mode = ruler.mode();
+    if (mode !== 'off' && mode !== 'sentence') return ruler.move(direction);
+    if (!sentences.length) return false;
+    if (!following) {
+      stepping = true;
+      setFollowing(true);
+      return true;
+    }
+    moveSentence(direction);
+    return true;
+  }
+  get('.ks-sentence-prev').onclick=()=>stepSentence(-1);
+  get('.ks-sentence-next').onclick=()=>stepSentence(1);
   reader.addEventListener('keydown',event=>{
     if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey ||
       event.target.closest('input,textarea,select,[contenteditable="true"]')) return;
@@ -1014,11 +1024,7 @@
     const formulaScroller = event.target.closest('[data-formula],.equation');
     if (formulaScroller && formulaScroller.scrollWidth > formulaScroller.clientWidth + 1 &&
       (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
-    if (following && (event.key==='ArrowUp' || event.key==='ArrowDown')) {
-      event.preventDefault();moveSentence(event.key==='ArrowUp'?-1:1);return;
-    }
-    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
-      ruler.move(event.key === 'ArrowUp' ? -1 : 1)) {
+    if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && stepSentence(event.key === 'ArrowUp' ? -1 : 1)) {
       event.preventDefault();return;
     }
     if (['ArrowLeft','ArrowRight'].includes(event.key)) {event.preventDefault();turn(event.key==='ArrowRight'?1:-1)}

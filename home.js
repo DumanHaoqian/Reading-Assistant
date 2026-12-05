@@ -48,8 +48,9 @@
   const petIcon = pet.querySelector('img');
   const nativeIcon = petIcon.getAttribute('src');
   function renderPetAppearance() {
-    const { size, mirrored, outfit, poster } = window.KanshanAppearance;
-    const customized = size !== 100 || mirrored || outfit !== 'original';
+    const { size, mirrored, outfit, poster, defaults } = window.KanshanAppearance;
+    // The feed keeps its own small icon until the reader changes Kanshan's look.
+    const customized = size !== defaults.size || mirrored !== defaults.mirrored || outfit !== 'original';
     pet.classList.toggle('customized', customized);
     const src = customized ? poster : nativeIcon;
     if (petIcon.getAttribute('src') !== src) petIcon.setAttribute('src', src);

@@ -15,7 +15,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-async function fixture({width = 390, evidenceFor, chatError} = {}) {
+async function fixture({width = 390, evidenceFor, chatError, chatReply} = {}) {
   const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width, height: 710 } });
   const calls = [];
   await context.route('**/*', async route => {
@@ -27,8 +27,7 @@ async function fixture({width = 390, evidenceFor, chatError} = {}) {
       calls.push(payload);
       const error = chatError?.(payload);
       if (error) return route.fulfill({status:502, json:{error}});
-      if (payload.mode === 'recall') return route.fulfill({json:{question:'模型为什么要看着自己采样？'}});
-      const reply = payload.mode === 'invite' ? '为什么模型要观察自己的采样过程？' : '已收到这次提问。';
+      const reply = payload.mode === 'invite' ? '为什么模型要观察自己的采样过程？' : chatReply || '已收到这次提问。';
       return route.fulfill({json:{reply, memory:'本篇摘要' + calls.length, evidence: evidenceFor?.(payload)}});
     }
     if (url.pathname.startsWith('/api/')) return route.fulfill({status:404, json:{error:'未知接口'}});
@@ -86,6 +85,7 @@ test('a pasted image and caption can replace an uploaded attachment, and history
     assert.ok(await tray.isHidden());
     await openBook(page);
     await page.locator('.ks-pet-button').click();
+    await page.locator('.ks-pet-chat').click();
     const thumb = page.locator('.ks-agent-message[data-role="user"] .ks-agent-thumb');
     await thumb.waitFor();
     assert.match(await thumb.getAttribute('src'), /^data:image\/(webp|png);base64,/);
@@ -165,8 +165,10 @@ test('an invitation uses the full article and later questions resume the saved c
     assert.ok(calls[0].anchor && !calls[0].anchor.includes(tail), 'the current spread and the full article are distinct');
     assert.equal(calls[0].mode, 'invite');
     await invite.getByRole('button', {name:'收起阅读问题'}).click();
+    // His question waits in the chat, which his menu reopens.
     await page.locator('.ks-pet-button').click();
-    await invite.locator('.ks-agent-answer').click();
+    await page.locator('.ks-pet-chat').click();
+    await panel.locator('.ks-agent-message').filter({hasText:'为什么模型要观察自己的采样过程？'}).waitFor();
     await field.fill('第一问');
     await field.press('Enter');
     await panel.locator('.ks-agent-message').filter({hasText:'已收到这次提问。'}).waitFor();
@@ -175,6 +177,7 @@ test('an invitation uses the full article and later questions resume the saved c
     await field.fill('我还想问一个问题');
     await openBook(page);
     await page.locator('.ks-pet-button').click();
+    await page.locator('.ks-pet-chat').click();
     assert.equal(await field.inputValue(), '我还想问一个问题');
     await field.press('Enter');
     await page.waitForFunction(() => document.querySelectorAll('.ks-agent-message').length === 5);
@@ -182,6 +185,60 @@ test('an invitation uses the full article and later questions resume the saved c
     assert.equal(calls[2].memory, '本篇摘要2');
     assert.equal(calls[2].history[1].content, '第一问');
     assert.equal(calls[2].question, '我还想问一个问题');
+  } finally { await context.close(); }
+});
+
+test('after a chat, a tap on Kanshan still opens his menu, and the menu brings the chat back', async () => {
+  const {context, page} = await fixture({width: 1100});
+  try {
+    await openBook(page);
+    const pet = page.locator('.ks-reader .ks-pet-button'), menu = page.locator('.ks-pet-panel');
+    const chat = page.locator('.ks-agent-panel'), field = chat.getByRole('textbox');
+    await page.locator('.ks-agent-answer').click();
+    await field.fill('第一问');
+    await field.press('Enter');
+    await chat.locator('.ks-agent-message').filter({hasText:'已收到这次提问。'}).waitFor();
+    // Kanshan closes the open chat ...
+    assert.equal(await pet.getAttribute('aria-label'), '收起刘看山对话');
+    await pet.click();
+    await chat.waitFor({state:'hidden'});
+    // ... and from then on opens his menu, not the chat.
+    assert.equal(await pet.getAttribute('aria-label'), '看山陪读');
+    await pet.click();
+    await menu.waitFor();
+    assert.ok(await menu.getByRole('button', {name: '运动一下'}).isVisible(), 'the menu, not the chat');
+    assert.ok(await chat.isHidden());
+    await pet.click();
+    await menu.waitFor({state:'hidden'});
+    // Leaving with 继续阅读 is the same.
+    await pet.click();
+    await page.locator('.ks-pet-chat').click();
+    await chat.waitFor();
+    assert.equal(await chat.locator('.ks-agent-message').count(), 3, 'his question, mine and his reply');
+    await chat.locator('.ks-agent-return').click();
+    await chat.waitFor({state:'hidden'});
+    await pet.click();
+    await menu.waitFor();
+    assert.ok(await menu.getByRole('button', {name: '运动一下'}).isVisible());
+  } finally { await context.close(); }
+});
+
+test('formulas Kanshan quotes in TeX show as math in his reply, while prices with $ stay text', async () => {
+  const reply = '同一张 $I_{\\mathrm{LR}}$ 对应许多 \\(I_{\\mathrm{HR}}\\)，而价格从 $5 到 $10 不等。';
+  const {context, page} = await fixture({chatReply: reply});
+  try {
+    await openBook(page);
+    await page.locator('.ks-agent-answer').click();
+    const field = page.locator('.ks-agent-panel').getByRole('textbox');
+    await field.fill('有公式吗');
+    await field.press('Enter');
+    const answer = page.locator('.ks-agent-message[data-role="assistant"]').last();
+    await answer.locator('ks-math').first().waitFor();
+    const formulas = await answer.locator('ks-math').evaluateAll(all => all.map(el => [el.dataset.tex, !!el.shadowRoot?.querySelector('math')]));
+    assert.deepEqual(formulas, [['I_{\\mathrm{LR}}', true], ['I_{\\mathrm{HR}}', true]]);
+    const text = await answer.textContent();
+    assert.ok(text.includes('价格从 $5 到 $10 不等'), text);
+    assert.ok(!text.includes('$I_'), 'the TeX delimiters are gone');
   } finally { await context.close(); }
 });
 
@@ -206,6 +263,7 @@ test('confirmed deletion clears only this article and reopening it does not gene
     await panel.getByRole('button',{name:'清除本篇对话'}).click();
     await openBook(page, other.href);
     await page.locator('.ks-pet-button').click();
+    await page.locator('.ks-pet-chat').click();
     assert.equal(await field.inputValue(), '');
     assert.equal(await panel.locator('.ks-agent-message').count(), 0);
     await field.fill('重新开始');
@@ -216,6 +274,7 @@ test('confirmed deletion clears only this article and reopening it does not gene
     assert.equal(calls[2].memory, '');
     await openBook(page);
     await page.locator('.ks-pet-button').click();
+    await page.locator('.ks-pet-chat').click();
     assert.equal(await field.inputValue(), '留在第一篇的草稿');
   } finally { await context.close(); }
 });
@@ -256,6 +315,7 @@ for (const width of [390, 1300]) test('a verified answer returns to the cited wo
     assert.equal(await button.count(), 1, 'unverified evidence never produces an action');
     await openBook(page);
     await page.locator('.ks-pet-button').click();
+    await page.locator('.ks-pet-chat').click();
     await button.waitFor();
     assert.equal(await button.getAttribute('title'), quote, 'evidence survives reopening alongside the reply');
     await page.evaluate(() => {
@@ -277,24 +337,3 @@ for (const width of [390, 1300]) test('a verified answer returns to the cited wo
   } finally { await context.close(); }
 });
 
-test('考考我 asks Kanshan about the section just read, and falls back to the chapter prompt when he cannot', async () => {
-  for (const failing of [false, true]) {
-    const {context, page, calls} = await fixture({chatError: payload => failing && payload.mode === 'recall' ? '看山还没想好问题' : null});
-    try {
-      await openBook(page);
-      await page.waitForFunction(() => window.KanshanReaderAgent?.canAsk());
-      await page.locator('.ks-reader .ks-pet-button').click();
-      await page.locator('.ks-pet-checkin').click();
-      const question = page.locator('.ks-pet-question');
-      assert.ok(await question.evaluate(el => el === document.activeElement));
-      await page.waitForFunction(() => !document.querySelector('.ks-pet-question').hasAttribute('aria-busy'));
-      const asked = calls.find(call => call.mode === 'recall');
-      assert.ok(asked, 'one recall request');
-      assert.ok(asked.section.text.length > 20 && typeof asked.section.heading === 'string');
-      assert.equal(asked.article.text, undefined, 'only the section is sent, not the whole article');
-      const text = await question.textContent();
-      if (failing) assert.match(text, /你会怎样用一句话概括这一节|你记住了哪一个要点/);
-      else assert.equal(text, '模型为什么要看着自己采样？');
-    } finally { await context.close(); }
-  }
-});

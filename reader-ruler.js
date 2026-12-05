@@ -22,7 +22,7 @@
     tools.className = 'ks-ruler-tools';
     tools.innerHTML = `
       <button type="button" class="ks-ruler-toggle" aria-expanded="false" aria-controls="ks-ruler-panel">
-        <span>阅读尺</span>
+        <span class="ks-mode-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><clipPath id="ks-ruler-icon-clip"><rect x="6" y="2.5" width="8" height="15" rx="2"/></clipPath><g clip-path="url(#ks-ruler-icon-clip)"><rect x="6" y="2.5" width="8" height="3.75" fill="#efafc1"/><rect x="6" y="6.25" width="8" height="3.75" fill="#eadd8a"/><rect x="6" y="10" width="8" height="3.75" fill="#efbc96"/><rect x="6" y="13.75" width="8" height="3.75" fill="#a1cdbe"/></g><path d="M6 6.25h2.6M6 10h3.4M6 13.75h2.6" stroke="#4f6178" stroke-width="1.1" stroke-linecap="round"/><rect x="6" y="2.5" width="8" height="15" rx="2" fill="none" stroke="#4f6178" stroke-width="1.3"/></svg></span><span>阅读尺</span>
       </button>
       <section hidden class="ks-ruler-panel" id="ks-ruler-panel" aria-label="阅读尺设置">
         <h2>阅读尺</h2>
@@ -47,14 +47,9 @@
     const wordNote = tools.querySelector('.ks-word-note');
     const supportsWordHighlights = Boolean(window.CSS?.highlights && window.Highlight);
     const spread = reader.querySelector('.ks-spread');
-    const narrow = matchMedia('(max-width:470px)');
-    // In the footer the ruler comes first; 高亮当前句's sentence buttons follow it.
-    function arrange() {
-      if (narrow.matches) reader.querySelector('.ks-imprint').append(tools);
-      else reader.querySelector('.ks-modes').prepend(tools);
-    }
-    arrange();
-    narrow.addEventListener('change', arrange);
+    // In the top bar between 原文 and 词首色块. It works over any of the three
+    // page styles, so it is a switch of its own rather than a fourth style.
+    reader.querySelector('.ks-style-switch [data-preset="plain"]').after(tools);
 
     const prefs = readSetting(preferenceKey);
     let mode = Object.hasOwn(modes, prefs?.mode) && (prefs.mode !== 'sentence' || canHighlight) ? prefs.mode : 'off';
@@ -229,6 +224,8 @@
     });
     return {
       open, render, pin, move, mode: () => mode,
+      // The sentence under the bands, for the footer's 收藏这句.
+      current: () => (mode === 'off' || mode === 'sentence' ? -1 : visiblePoint()?.index ?? -1),
       close() { dragPointer = null; setPanel(false); view.clear(); }
     };
   }

@@ -256,41 +256,6 @@ test('the offline article paints a percentage at its source offset after reflow 
   } finally { await page.close(); }
 });
 
-test('Kanshan\'s 接着读 returns to the bookmark like the ruler\'s own, and without one opens the ruler to show how', async () => {
-  const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
-  try {
-    await openArticle(page);
-    const pet = page.locator('.ks-reader .ks-pet-button'), menu = page.locator('.ks-pet-panel');
-    const resume = menu.locator('.ks-pet-resume');
-    await pet.click();
-    assert.match(await resume.getAttribute('title'), /还没有书签/);
-    await resume.click();
-    assert.ok(await menu.isHidden());
-    assert.ok(await page.locator('#ks-ruler-panel').isVisible(), 'the ruler panel says how to leave a bookmark');
-    assert.ok(await page.locator('.ks-ruler-toggle').evaluate(el => el === document.activeElement));
-
-    await page.locator('#ks-ruler-panel').getByRole('button', {name: '四色', exact: true}).click();
-    await page.locator('.ks-ruler-toggle').click();
-    const original = page.locator('.ks-leaf p').filter({hasText: '这里说明一下'});
-    const mark = await wordPosition(original, '说明');
-    await page.mouse.click(mark.x, mark.y);
-    // Even with the ruler switched off, going back turns it on to mark the sentence.
-    await mode(page, '关闭');
-    await page.locator('.ks-next').click();
-    assert.equal(await original.count(), 0);
-    await pet.click();
-    assert.equal(await resume.getAttribute('title'), '这里说明一下');
-    await resume.click();
-    await original.waitFor();
-    assert.ok(await menu.isHidden());
-    assert.ok(await pet.evaluate(el => el === document.activeElement), 'focus stays with Kanshan');
-    assert.equal(await page.locator('.ks-ruler-toggle').getAttribute('data-active'), 'true');
-    const target = await wordPosition(original, '说明');
-    const grip = await handle(page).boundingBox();
-    assert.ok(Math.abs(grip.y + grip.height / 2 - target.y) < 17, 'the bookmarked sentence is the marked one');
-  } finally { await page.close(); }
-});
-
 test('高亮当前句 takes over from 跟读: one marked sentence, ↑ ↓ and the sentence buttons move it, and it stays chosen', async () => {
   const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
   try {
@@ -298,7 +263,8 @@ test('高亮当前句 takes over from 跟读: one marked sentence, ↑ ↓ and t
     const marked = () => page.evaluate(() => [...(CSS.highlights.get('ks-follow-sentence') || [])].map(r => r.toString()).join(''));
     const nav = page.locator('.ks-sentence-nav');
     assert.equal(await page.locator('.ks-follow').count(), 0, 'the footer has no separate 跟读 button');
-    assert.ok(await nav.isHidden());
+    assert.ok(await nav.isVisible(), 'the sentence arrows are there in every page style');
+    assert.equal(await marked(), '', 'nothing is marked yet');
     await settings(page);
     const option = page.locator('#ks-ruler-panel').getByRole('button', {name: '高亮当前句', exact: true});
     await option.click();
@@ -322,7 +288,45 @@ test('高亮当前句 takes over from 跟读: one marked sentence, ↑ ↓ and t
     await page.waitForFunction(() => CSS.highlights.get('ks-follow-sentence')?.size > 0);
     assert.equal(await marked(), second, 'the followed sentence comes back too');
     await mode(page, '关闭');
-    assert.ok(await nav.isHidden());
+    assert.ok(await nav.isVisible());
     assert.equal(await marked(), '');
+  } finally { await page.close(); }
+});
+
+test('with the ruler off, ↑ ↓ mark and move the sentence being read in 原文, 词首色块 and 彩字批注 alike', async () => {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+  try {
+    await openArticle(page);
+    const marked = () => page.evaluate(() => [...(CSS.highlights.get('ks-follow-sentence') || [])].map(r => r.toString()).join(''));
+    const style = name => page.getByRole('button', {name, exact: true}).click();
+    const save = page.locator('.ks-sentence-save');
+    // 阅读尺 sits in the top bar between 原文 and 词首色块.
+    const bar = await page.locator('.ks-style-switch > button, .ks-style-switch > .ks-ruler-tools > .ks-ruler-toggle')
+      .evaluateAll(items => items.map(item => item.textContent.trim()));
+    assert.deepEqual(bar, ['原文', '阅读尺', '词首色块', '彩字批注']);
+    assert.equal(await page.locator('.ks-style-switch .ks-mode-icon').count(), 4, 'each has its little picture');
+    await style('原文');
+    await page.locator('.ks-ruler-toggle').focus();
+    assert.ok(await save.isDisabled(), 'nothing to save until a sentence is marked');
+    await page.keyboard.press('ArrowDown');
+    const first = await marked();
+    assert.ok(first.length > 4, 'the first ↓ marks the sentence being read');
+    assert.ok(await save.isEnabled());
+    await page.keyboard.press('ArrowDown');
+    const second = await marked();
+    assert.ok(second && second !== first, 'the next ↓ moves on');
+    await style('词首色块');
+    await page.waitForFunction(text => [...(CSS.highlights.get('ks-follow-sentence') || [])].map(r => r.toString()).join('') === text, second);
+    await page.keyboard.press('ArrowDown');
+    const third = await marked();
+    assert.ok(third && third !== second);
+    await style('彩字批注');
+    await page.waitForFunction(text => [...(CSS.highlights.get('ks-follow-sentence') || [])].map(r => r.toString()).join('') === text, third);
+    await page.locator('.ks-sentence-prev').click();
+    assert.equal(await marked(), second);
+    // Under the ruler's bands ↓ moves the ruler's own marker instead.
+    await mode(page, '四色');
+    assert.equal(await marked(), '');
+    assert.ok(await save.isEnabled(), 'the sentence under the bands can be saved');
   } finally { await page.close(); }
 });
