@@ -167,7 +167,9 @@
     window.visualViewport?.addEventListener('resize', cancel);
     window.visualViewport?.addEventListener('scroll', cancel);
     document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
-    document.addEventListener('ks:appearance', cancel);
+    // A new size or facing moves every paw contact point, so the errand stops;
+    // a change of clothes alone is drawn on the runner as it goes.
+    document.addEventListener('ks:appearance', event => { if (!event.detail?.outfitOnly) cancel(); });
     reduced.addEventListener('change', cancel);
     // While on an errand, its caller steers him with the runner's errand moves.
     return { start, cancel, get active() { return active; }, get errand() { return errand ? runner : null; } };

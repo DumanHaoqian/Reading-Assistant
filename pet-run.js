@@ -168,7 +168,8 @@
       }
     }
     dress();
-    if (!readerTrack) document.addEventListener('ks:appearance', dress);
+    // A runner already on the floor keeps its rig, path and step when redressed.
+    document.addEventListener('ks:appearance', dress);
 
     function enter(name, then = null) {
       mode = name;
@@ -571,7 +572,10 @@
       const at = (...modes) => modes.includes(mode);
       return {
         freeze() { frozen = true; cancelAnimationFrame(frame); frame = 0; },
-        dispose() { disposed = true; cancelAnimationFrame(frame); frame = 0; },
+        dispose() {
+          disposed = true; cancelAnimationFrame(frame); frame = 0;
+          document.removeEventListener('ks:appearance', dress);
+        },
         // Errand moves. `point` arguments are screen points or functions returning one.
         crank(getPoint) { reachFor = getPoint; if (at('wait', 'crank')) enter('crank'); },
         // Put the paw on a point that may move; pose() returns { lean, down, squash }.

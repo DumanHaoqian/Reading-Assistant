@@ -264,6 +264,10 @@ test('appearance changes update the actual artwork, menu preview and already-ope
   } finally { await context.close(); }
 });
 
+const WARDROBE = [['original', '原皮'], ['traveler', '旅行者'], ['chemist', '化学博士'], ['pastry', '甜点师'],
+  ['street', '街头艺术家'], ['architect', '建筑师'], ['engineer', '工程师'], ['banker', '银行家'],
+  ['gamer', '游戏达人'], ['painter', '画家'], ['dj', 'DJ'], ['florist', '花农'], ['doctor', '刘大夫']];
+
 test('trying on outfits updates the mirrored artwork and preserves the current passage', async () => {
   const context = await browser.newContext({ viewport: { width: 320, height: 568 }, reducedMotion: 'reduce' });
   try {
@@ -285,7 +289,17 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
     await page.locator('.ks-pet-button').click();
     await page.getByRole('button', { name: '设置刘看山', exact: true }).click();
     const outfit = name => page.getByRole('radio', { name, exact: true });
-    assert.ok(await outfit('原样').isChecked());
+    const wardrobe = page.getByRole('radiogroup', { name: '换装' });
+    assert.deepEqual(await wardrobe.locator('.ks-pet-outfit span').allTextContents(), WARDROBE.map(([, name]) => name),
+      '原皮 first, then the twelve 职业装 in order');
+    assert.ok(await outfit('原皮').isChecked());
+    // At 320 × 568 and 300% the list scrolls inside the panel; × and the controls stay on screen.
+    for (const selector of ['.ks-pet-close', '.ks-pet-smaller', '.ks-pet-mirror', '.ks-pet-back']) {
+      const box = await page.locator(selector).boundingBox();
+      assert.ok(box && box.y >= 0 && box.y + box.height <= 568 && box.x >= 0 && box.x + box.width <= 320, selector + ' stays visible');
+    }
+    const list = page.locator('.ks-pet-outfit-options');
+    assert.ok(await list.evaluate(el => el.scrollHeight > el.clientHeight + 40), 'the outfit list scrolls');
     const face = other.locator('.ks-pet-button .ks-fox[data-book-open][data-clip="idle"][data-frame="0"]');
     await face.waitFor();
     // Compare the chest only, excluding the tracking eyes and the page behind the character.
@@ -307,11 +321,15 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
       } });
     }
     const plain = await chestPixels();
-    let scarf;
-    for (const [label, id] of [['围巾', 'scarf'], ['马甲', 'vest']]) {
-      if (id === 'vest') await outfit('围巾').press('ArrowRight');
-      else await outfit(label).check();
+    let previous;
+    for (const [id, label] of WARDROBE.slice(1)) {
+      if (id === 'chemist') await outfit('旅行者').press('ArrowRight');
+      else await outfit(label).click();
       assert.ok(await outfit(label).isChecked());
+      assert.equal(await page.locator('.ks-pet-outfit:has(:checked) span').textContent(), label);
+      assert.equal(await page.locator('.ks-pet-outfit:has(:checked)').evaluate(el => getComputedStyle(el, '::after').content.startsWith('"✓"')), true, 'the worn outfit has a check');
+      assert.equal(await page.locator('.ks-pet-outfit').evaluateAll(cards => cards.filter(card => getComputedStyle(card, '::after').content !== 'none').length), 1);
+      assert.equal(await page.evaluate(() => localStorage.getItem('kanshan.pet.outfit')), id, 'saved without a separate save step');
       const preview = page.locator('.ks-pet-look img[src$="wardrobe-' + id + '-poster.webp"]');
       await preview.waitFor();
       await preview.evaluate(img => img.decode());
@@ -325,18 +343,20 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
       assert.ok(await garment.evaluate(layer => layer.getScreenCTM().a < 0));
       const pixels = await chestPixels();
       assert.ok(!pixels.equals(plain), label + ' is drawn on the character');
-      if (scarf) assert.ok(!pixels.equals(scarf), 'the two outfits are visibly different');
-      else scarf = pixels;
+      if (previous) assert.ok(!pixels.equals(previous), label + ' looks different from the outfit before it');
+      previous = pixels;
     }
+    assert.equal(await page.locator('.ks-pet-appearance output').textContent(), '300%', 'changing clothes keeps the size');
+    assert.equal(await page.locator('.ks-pet-mirror').getAttribute('aria-pressed'), 'true', 'and the facing');
     assert.equal(await followedText(), sentence);
     assert.equal(await page.locator('.ks-counter').innerText(), counter);
 
     await other.reload();
-    const restored = other.locator('#open-reader .ks-fox-garment[href$="wardrobe-vest-idle.webp"]');
+    const restored = other.locator('#open-reader .ks-fox-garment[href$="wardrobe-doctor-idle.webp"]');
     await restored.waitFor();
     await other.locator('#open-reader').click();
-    await face.locator('.ks-fox-garment[href$="wardrobe-vest-idle.webp"]').waitFor();
-    await outfit('原样').check();
+    await face.locator('.ks-fox-garment[href$="wardrobe-doctor-idle.webp"]').waitFor();
+    await outfit('原皮').check();
     await face.locator('.ks-fox-garment[display="none"]:not([href])').waitFor({state: 'attached'});
     const deadline = Date.now() + 2500;
     let restoredPixels;
@@ -345,6 +365,38 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
     } while (!restoredPixels.equals(plain) && Date.now() < deadline);
     assert.ok(restoredPixels.equals(plain), 'removing the outfit restores the original fur');
   } finally { await context.close(); }
+});
+
+test('a saved 围巾 or 马甲 goes back to 原皮 once, and the wardrobe choice survives reloads and other articles', async () => {
+  for (const retired of ['scarf', 'vest']) {
+    const context = await browser.newContext();
+    try {
+      await context.addInitScript(value => {
+        if (!sessionStorage.getItem('seeded')) { localStorage.setItem('kanshan.pet.outfit', value); sessionStorage.setItem('seeded', '1'); }
+      }, retired);
+      const page = await context.newPage();
+      await openBook(page);
+      assert.equal(await page.evaluate(() => window.KanshanAppearance.outfit), 'original');
+      assert.equal(await page.evaluate(() => localStorage.getItem('kanshan.pet.outfit')), 'original', 'the old outfit is cleared from storage');
+      await page.locator('.ks-pet-button').click();
+      await page.locator('.ks-pet-customize').click();
+      assert.ok(await page.getByRole('radio', { name: '原皮', exact: true }).isChecked());
+      assert.equal(await page.getByRole('radio', { name: /围巾|马甲/ }).count(), 0);
+      await page.getByRole('radio', { name: '建筑师', exact: true }).click();
+      await page.locator('.ks-pet-close').click();
+      assert.ok(await page.locator('.ks-pet-panel').isHidden(), '× closes the panel');
+      // A reload, then another article.
+      await page.reload();
+      await page.locator('#open-reader .ks-fox-garment[href$="wardrobe-architect-idle.webp"]').waitFor({ state: 'attached' });
+      await page.locator('#open-reader').click();
+      await page.locator('.ks-reader[open] .ks-pet-button .ks-fox-garment[href$="wardrobe-architect-idle.webp"]').waitFor({ state: 'attached' });
+      const elsewhere = new URL(page.url());
+      elsewhere.searchParams.set('sample', 'd-opsd');
+      await page.goto(elsewhere.href);
+      await page.locator('#open-reader .ks-fox-garment[href$="wardrobe-architect-idle.webp"]').waitFor({ state: 'attached' });
+      assert.equal(await page.evaluate(() => window.KanshanAppearance.outfit), 'architect');
+    } finally { await context.close(); }
+  }
 });
 
 test('toggling mirror previews a hop towards the new facing direction', async () => {
@@ -380,7 +432,7 @@ test('the greeting plays the full published clip and returns to the official idl
   const context = await browser.newContext({ reducedMotion: 'no-preference' });
   try {
     const page = await context.newPage();
-    await page.addInitScript(() => localStorage.setItem('kanshan.pet.outfit', 'scarf'));
+    await page.addInitScript(() => localStorage.setItem('kanshan.pet.outfit', 'florist'));
     await page.goto(entry.href);
     const pet = page.locator('#open-reader');
     const waving = pet.locator('.ks-fox[data-clip="wave"]');
@@ -391,10 +443,10 @@ test('the greeting plays the full published clip and returns to the official idl
     await page.waitForFunction(() => Number(document.querySelector('#open-reader .ks-fox[data-clip="wave"]')?.dataset.frame) >= 45);
     const aligned = await waving.evaluate(svg => {
       const body = svg.querySelector('.ks-fox-image'), garment = svg.querySelector('.ks-fox-garment');
-      return garment.getAttribute('href').endsWith('/wardrobe-scarf-wave.webp') &&
+      return garment.getAttribute('href').endsWith('/wardrobe-florist-wave.webp') &&
         ['x', 'y', 'width', 'height'].every(attr => body.getAttribute(attr) === garment.getAttribute(attr));
     });
-    assert.ok(aligned, 'the scarf displays the same waving frame as the character');
+    assert.ok(aligned, 'the outfit displays the same waving frame as the character');
     await pet.locator('.ks-fox[data-clip="idle"]').waitFor({timeout: 4000});
     assert.match(await pet.locator('.ks-fox-image').getAttribute('href'), /official-idle\.webp$/);
   } finally { await context.close(); }
@@ -720,8 +772,12 @@ test('Kanshan\'s reading clock counts foreground time on the visible spread, onc
     assert.equal(await pet.getAttribute('data-dwell'), 'pop');
     await page.clock.fastForward(duration * 2);
     assert.equal(await pet.getAttribute('data-dwell'), 'pop', 'once per spread');
-    assert.ok(await page.locator('.ks-pet-bubble').isHidden(), 'the bubble pops quietly, with nothing to say');
+    const ask = page.locator('.ks-pet-bubble');
+    assert.ok(await ask.isVisible(), 'after the pop Kanshan asks about the page');
+    assert.match(await ask.innerText(), /还在看这一页吗？/);
+    assert.equal(await page.locator('.ks-pet-dismiss').getAttribute('aria-label'), '收起气泡');
     await page.locator('.ks-next').click();
+    assert.ok(await ask.isHidden(), 'turning the page puts the question away');
     assert.equal(await pet.getAttribute('data-dwell'), null, 'a new spread starts over');
     // The open menu pauses the clock.
     await page.locator('.ks-pet-button').click();
@@ -810,6 +866,10 @@ test('Kanshan blows a bubble after five seconds on a spread, lets it go on a tur
     assert.equal(await pet.getAttribute('data-dwell'), 'pop');
     await page.waitForTimeout(1500);
     assert.equal(await radius(), 0);
-    assert.ok(await page.locator('.ks-pet-bubble').isHidden(), 'the bubble pops quietly, with nothing to say');
+    const ask = page.locator('.ks-pet-bubble');
+    assert.ok(await ask.isVisible(), 'once the bubble has burst Kanshan asks about the page');
+    assert.match(await ask.innerText(), /还在看这一页吗？/);
+    await page.locator('.ks-pet-dismiss').click();
+    assert.ok(await ask.isHidden(), '× puts the question away');
   } finally { await context.close(); }
 });

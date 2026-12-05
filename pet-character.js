@@ -40,7 +40,8 @@
   const lowerTime = 650, inhaleTime = 800, exhaleTime = 1400, breathTime = inhaleTime + exhaleTime;
   const fullBlowTime = 175000;
   const fullBreaths = exhaledBreaths(fullBlowTime - lowerTime);
-  const shrinkTime = 320, popTime = 260, promptAt = 700, popSettled = 1400;
+  // The prompt follows the moment the bubble has burst.
+  const shrinkTime = 320, popTime = 260, promptAt = popTime, popSettled = 1400;
   // A bubble interrupted by a page turn deflates while the paw reaches for the corner.
   const turnShrinkTime = (book.look + .3 * (1 - book.look)) * book.turnDuration;
 

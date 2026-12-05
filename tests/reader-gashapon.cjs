@@ -22,20 +22,21 @@ const saved = [
   {id:'other:2:0', sample:'other', block:2, start:0, end:8, text:'第二句收藏的话。', title:'别的书', author:'别人'},
 ];
 
-async function openBook({sentences = [], ...options} = {}) {
+async function openBook({sentences = [], look = {}, ...options} = {}) {
   const page = await browser.newPage({viewport:{width:1280, height:820}, ...options});
   page.setDefaultTimeout(8000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error' && message.text().includes('gashapon')) errors.push(message.text()); });
   page.errors = errors;
-  await page.addInitScript(sentences => {
+  await page.addInitScript(([sentences, look]) => {
     if (!sessionStorage.getItem('seeded')) {
       sessionStorage.setItem('seeded', '1');
       localStorage.setItem('kanshan.collection.sentences', JSON.stringify(sentences));
       localStorage.removeItem('kanshan.collection.round');
+      for (const [key, value] of Object.entries(look)) localStorage.setItem('kanshan.pet.' + key, value);
     }
-  }, sentences);
+  }, [sentences, look]);
   await page.route('**/api/kanshan/status', route => route.fulfill({json:{chat:false, related:false}}));
   await page.goto(entry.href);
   await page.locator('#open-reader').click();
@@ -128,6 +129,24 @@ test('Kanshan runs over, turns the knob, and the capsule opens to a saved senten
     await page.waitForFunction(() => !document.querySelector('.ks-pet').dataset.roaming, null, {timeout:15000});
     assert.equal(await page.evaluate(() => document.activeElement?.className), 'ks-gacha-machine');
     assert.deepEqual(await page.evaluate(() => window.KanshanCollection.status()), {total:2, remaining:1, round:1});
+    assert.deepEqual(page.errors, []);
+  } finally { await page.close(); }
+});
+
+test('in a 职业装 at 300% and mirrored Kanshan runs to the knob dressed, and a change of clothes on the way does not stop him', async () => {
+  const page = await openBook({sentences:saved, look:{outfit:'dj', size:'300', mirrored:'true'}});
+  try {
+    await page.locator('.ks-gacha-machine').click();
+    await page.waitForFunction(() => document.querySelector('.ks-pet').dataset.roaming === 'errand');
+    const garment = page.locator('.ks-reader .ks-run-garment');
+    assert.match(await garment.getAttribute('href'), /run-dj\.webp$/);
+    assert.equal(await garment.getAttribute('display'), null);
+    await page.evaluate(() => window.KanshanAppearance.setOutfit('painter'));
+    assert.match(await garment.getAttribute('href'), /run-painter\.webp$/, 'the runner is redressed where he is');
+    assert.equal(await page.locator('.ks-pet').getAttribute('data-roaming'), 'errand', 'and keeps going');
+    await page.waitForFunction(() => document.querySelector('.ks-gacha').dataset.state === 'cranking', null, {timeout:15000});
+    await page.locator('.ks-gacha-capsule').waitFor({timeout:15000});
+    assert.deepEqual(await page.evaluate(() => [window.KanshanAppearance.size, window.KanshanAppearance.mirrored]), [300, true]);
     assert.deepEqual(page.errors, []);
   } finally { await page.close(); }
 });

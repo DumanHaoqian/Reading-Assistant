@@ -34,15 +34,12 @@
       </div>
       </div>
       <div class="ks-pet-appearance" id="ks-pet-appearance" hidden>
+        <button type="button" class="ks-pet-close" aria-label="关闭设置" title="关闭设置">×</button>
         <div class="ks-pet-look" aria-hidden="true"><span><img src="assets/kanshan/official-idle-poster.webp" alt=""></span></div>
-        <fieldset class="ks-pet-outfits">
-          <legend>换装</legend>
-          <div class="ks-pet-outfit-options">
-            <label><input type="radio" name="ks-outfit" value="original" checked>原样</label>
-            <label><input type="radio" name="ks-outfit" value="scarf">围巾</label>
-            <label><input type="radio" name="ks-outfit" value="vest">马甲</label>
-          </div>
-        </fieldset>
+        <div class="ks-pet-outfits" role="radiogroup" aria-labelledby="ks-pet-outfits-label">
+          <p class="ks-pet-outfits-label" id="ks-pet-outfits-label">换装</p>
+          <div class="ks-pet-outfit-options"></div>
+        </div>
         <div class="ks-pet-sizing" role="group" aria-label="刘看山大小">
           <span>大小</span>
           <button type="button" class="ks-pet-smaller" aria-label="缩小刘看山">−</button>
@@ -60,6 +57,18 @@
   const button = find('button'), panel = find('panel'), bubble = find('bubble');
   const appearance = find('appearance'), customize = find('customize'), menu = find('menu'), gacha = find('gacha');
   const outfits = find('outfits'), previewImage = find('look').querySelector('img');
+  // One card per outfit: Kanshan wearing it and its name. Picking one dresses him at once.
+  find('outfit-options').append(...window.KanshanAppearance.wardrobe.map(({ id, name }) => {
+    const card = document.createElement('label');
+    card.className = 'ks-pet-outfit';
+    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'ks-outfit', value: id });
+    const art = Object.assign(document.createElement('img'), { alt: '', loading: 'lazy', decoding: 'async' });
+    art.src = window.KanshanAppearance.posterOf(id);
+    const label = document.createElement('span');
+    label.textContent = name;
+    card.append(input, art, label);
+    return card;
+  }));
   let requestedPoster = previewImage.getAttribute('src');
   const smaller = find('smaller'), larger = find('larger'), mirror = find('mirror');
   const status = bubble.querySelector('[role="status"]');
@@ -101,7 +110,7 @@
 
   function renderAppearance() {
     const { size: petSize, mirrored, sizes, outfit, poster } = petAppearance;
-    for (const option of outfits.elements) option.checked = option.value === outfit;
+    for (const option of outfits.querySelectorAll('input')) option.checked = option.value === outfit;
     if (requestedPoster !== poster) {
       requestedPoster = poster;
       if (previewImage.getAttribute('src') !== poster) {
@@ -138,11 +147,20 @@
       const gap = 8, inset = 6;
       const above = face.top - gap - inset, below = innerHeight - face.bottom - gap - inset;
       const left = face.left - gap - inset, right = innerWidth - face.right - gap - inset;
-      let height = Math.min(panel.scrollHeight + panel.offsetHeight - panel.clientHeight, innerHeight - 2 * inset);
+      // The whole wardrobe when it fits; otherwise only the outfit list scrolls.
+      const list = find('outfit-options'), look = find('look');
+      panel.style.maxHeight = 'none';
+      const natural = panel.offsetHeight;
+      const least = natural - Math.max(0, list.offsetHeight - 96) - Math.max(0, look.offsetHeight - 60);
+      panel.style.removeProperty('max-height');
+      let height = Math.min(natural, innerHeight - 2 * inset);
       let x = box.left, y;
       if (Math.max(above, below) < height && Math.max(left, right) >= box.width) {
         x = left >= right ? face.left - gap - box.width : face.right + gap;
         y = face.bottom - height;
+      } else if (Math.max(above, below) < least) {
+        // A large Kanshan on a small screen: the panel may cover him rather than its own controls.
+        y = (innerHeight - height) / 2;
       } else {
         height = Math.min(height, Math.max(above, below));
         y = above >= below ? face.top - gap - height : face.bottom + gap;
@@ -151,6 +169,8 @@
       panel.style.setProperty('--ks-appearance-y', y + 'px');
       panel.style.setProperty('--ks-appearance-height', height + 'px');
       panel.dataset.pinned = 'true';
+      const worn = list.querySelector(':checked')?.parentElement;
+      if (worn) list.scrollTop = Math.max(0, worn.offsetTop - list.offsetTop - list.clientHeight / 2 + worn.offsetHeight / 2);
     }
   }
   customize.addEventListener('click', () => {
@@ -162,6 +182,7 @@
     customize.focus();
   }
   find('back').addEventListener('click', backToMenu);
+  find('close').addEventListener('click', () => setPanel(false));
   outfits.addEventListener('change', event => petAppearance.setOutfit(event.target.value));
   for (const [control, direction] of [[smaller, -1], [larger, 1]]) {
     control.addEventListener('click', () => {
@@ -240,6 +261,19 @@
   function setPage(detail) {
     signature = detail.signature;
   }
+  // After the bubble bursts at three minutes, Kanshan asks whether the reader is still on this page.
+  function askStillReading() {
+    if (!reading || !reader.open || document.hidden || !panel.hidden || contentsOpen || agentOpen ||
+        pet.hasAttribute('data-resting')) return;
+    delete bubble.dataset.break;
+    dismiss.textContent = '×';
+    dismiss.title = '收起气泡';
+    dismiss.setAttribute('aria-label', dismiss.title);
+    status.textContent = '还在看这一页吗？';
+    bubble.hidden = false;
+    position?.refresh();
+  }
+  pet.addEventListener('ks:dwell', event => { if (event.detail?.type === 'prompt') askStillReading(); });
   function hideBubble() {
     const returnFocus = bubble.contains(document.activeElement) && reading && reader.open;
     bubble.hidden = true;
@@ -402,6 +436,7 @@
       case 'turn': {
         if (!reading) break;
         endBreak();
+        hideBubble();
         // Restarting the clock in the same task as the turn lets the reading
         // bubble deflate as the paw moves in.
         restartClock();
@@ -412,11 +447,11 @@
         break;
       }
       case 'page':
-        if (reading && signature !== detail.signature) { endBreak(); setPage(detail); syncClock(); }
+        if (reading && signature !== detail.signature) { endBreak(); hideBubble(); setPage(detail); syncClock(); }
         break;
       case 'contents':
         contentsOpen = detail.open;
-        if (contentsOpen) endBreak();
+        if (contentsOpen) { endBreak(); hideBubble(); }
         syncClock();
         break;
     }
