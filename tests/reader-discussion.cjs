@@ -103,7 +103,7 @@ const marked = page => page.evaluate(() => {
   return highlight ? [...highlight].map(range => range.toString()).join('') : '';
 });
 
-test('the selected sentence brings up to three Zhihu discussions with title, author and link', async () => {
+test('the selected sentence brings up to three Zhihu discussions as cards: kind, author, title and where each opens', async () => {
   const page = await openBook();
   try {
     await page.locator('.ks-next').click();
@@ -118,13 +118,14 @@ test('the selected sentence brings up to three Zhihu discussions with title, aut
     assert.equal(body.article.title, '超分辨率图像重建原理是什么？');
     assert.equal(await items.count(), 3, 'three results, the non-Zhihu link dropped');
     const shown = await items.evaluateAll(lis => lis.map(li => {
-      const a = li.querySelector('a');
-      return [a.textContent, a.href, a.target, a.rel, li.querySelector('.ks-agent-discussion-meta').textContent];
+      const card = li.querySelector('a.ks-zh-card');
+      return [card.querySelector('.ks-zh-title').textContent, card.href, card.querySelector('.ks-zh-meta').textContent,
+        card.querySelector('.ks-zh-where').textContent];
     }));
     assert.deepEqual(shown, [
-      ['超分辨率重建到底在恢复什么', 'https://www.zhihu.com/question/1/answer/2', '_blank', 'noopener noreferrer', '回答 · 甲'],
-      ['从插值到扩散：超分十年', 'https://zhuanlan.zhihu.com/p/3', '_blank', 'noopener noreferrer', '文章 · 丙'],
-      ['图像超分辨率有哪些方法？', 'https://www.zhihu.com/question/4', '_blank', 'noopener noreferrer', '问题'],
+      ['超分辨率重建到底在恢复什么', 'https://www.zhihu.com/question/1/answer/2', '回答 · 甲', '在知乎打开'],
+      ['从插值到扩散：超分十年', 'https://zhuanlan.zhihu.com/p/3', '文章 · 丙', '在知乎打开'],
+      ['图像超分辨率有哪些方法？', 'https://www.zhihu.com/question/4', '问题', '在知乎打开'],
     ]);
     assert.match(await page.locator('.ks-agent-discussion-intro').textContent(), /看山在知乎找到 3 篇讨论「/);
     assert.equal(await marked(page), sentence, 'the sentence stays marked while the chat is open');
@@ -179,7 +180,7 @@ test('a newer search replaces an older one, and failures offer a retry', async (
     releaseFirst(FOUND);
     await page.waitForTimeout(300);
     assert.equal(await page.locator('.ks-agent-discussions li').count(), 1, 'the older reply does not overwrite the newer');
-    assert.equal(await page.locator('.ks-agent-discussions a').textContent(), FOUND[2].title);
+    assert.equal(await page.locator('.ks-agent-discussions .ks-zh-title').textContent(), FOUND[2].title);
 
     await page.locator('.ks-agent-close').click();
     await discuss(page, 0);
@@ -191,6 +192,40 @@ test('a newer search replaces an older one, and failures offer a retry', async (
     await page.locator('.ks-agent-related').getByText('知乎上暂时没找到讨论这句话的内容').waitFor();
     assert.equal(page.asked.length, 4);
     assert.equal(page.asked[3].sentence, page.asked[2].sentence);
+    assert.deepEqual(page.errors, []);
+  } finally { await page.close(); }
+});
+
+test('a card opens a post we hold in the book and any other on Zhihu, and Back returns to the same page', async () => {
+  const HELD = {title:'如何抑制DHT改善脱发，让发量变得更浓密？', url:'https://zhuanlan.zhihu.com/p/652155049', author:'作者甲', kind:'文章'};
+  const page = await openBook(() => [HELD, FOUND[0]]);
+  try {
+    await page.route(/^https:\/\/(www|zhuanlan)\.zhihu\.com\//, route =>
+      route.fulfill({contentType:'text/html; charset=utf-8', body:'<!doctype html><title>知乎</title><h1>知乎原文</h1>'}));
+    await page.locator('.ks-next').click();
+    const at = await counter(page);
+    await discuss(page);
+    const held = page.locator('.ks-agent-discussions .ks-zh-card').first();
+    await held.waitFor();
+    assert.equal(await held.getAttribute('data-where'), 'book');
+    assert.equal(await held.locator('.ks-zh-where').textContent(), '在书页里读全文');
+    assert.match(await held.getAttribute('href'), /^index\.html\?sample=article-652155049&reader=1$/);
+    await held.click();
+    await page.waitForURL(url => url.searchParams.get('sample') === 'article-652155049');
+    await page.waitForFunction(() => document.querySelector('.ks-reader')?.open);
+    await page.goBack();
+    await page.waitForFunction(text => document.querySelector('.ks-reader')?.open &&
+      document.querySelector('.ks-reader .ks-counter')?.textContent === text, at);
+    assert.equal(new URL(page.url()).searchParams.get('sample'), SAMPLE);
+
+    if (!(await page.locator('.ks-agent-discussions .ks-zh-card').count())) await discuss(page);
+    await page.locator('.ks-agent-discussions .ks-zh-card').nth(1).click();
+    await page.waitForURL(url => url.hostname === 'www.zhihu.com');
+    await page.goBack();
+    await page.waitForFunction(text => document.querySelector('.ks-reader')?.open &&
+      document.querySelector('.ks-reader .ks-counter')?.textContent === text, at);
+    assert.deepEqual((await page.evaluate(() => window.KanshanArticles.opened())).sort(), [FOUND[0].url, HELD.url].sort(),
+      'opened posts are not recommended again');
     assert.deepEqual(page.errors, []);
   } finally { await page.close(); }
 });

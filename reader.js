@@ -30,12 +30,11 @@
         <input class="ks-progress-slider" type="range" min="1" max="1" value="1"
           aria-label="阅读进度" title="拖动跳页，也可以用左右方向键微调" disabled>
       </div>
-      <div class="ks-modes" role="group" aria-label="跟读工具">
-        <button class="ks-follow" aria-label="跟读" aria-pressed="false" title="点选当前句，用上下键逐句移动">${icon('M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4M7 12h10')}跟读</button>
+      <div class="ks-modes" role="group" aria-label="阅读尺">
         <span class="ks-sentence-nav" role="group" aria-label="逐句移动" hidden>
           <button class="ks-sentence-prev" aria-label="上一句" aria-keyshortcuts="ArrowUp" title="上一句（↑）">${icon('M12 20V4 M5 11 L12 4 L19 11')}</button>
           <button class="ks-sentence-next" aria-label="下一句" aria-keyshortcuts="ArrowDown" title="下一句（↓）">${icon('M12 4V20 M5 13 L12 20 L19 13')}</button>
-          <button class="ks-sentence-save" aria-label="收藏这句" aria-pressed="false" title="收藏这句，之后可以从扭蛋机里抽出来">${icon('M7 4h10v16l-5-3.6L7 20z')}</button>
+          <button class="ks-sentence-save" aria-label="收藏这句" aria-pressed="false" title="收藏这句：扭蛋机里能抽到它，看山也照它挑盲盒里的文章">${icon('M7 4h10v16l-5-3.6L7 20z')}</button>
         </span>
       </div>
       <div class="ks-font" role="group" aria-label="阅读字号"><span>字号</span>
@@ -45,8 +44,7 @@
     </footer>
     <div class="ks-body ks-probe" aria-hidden="true"></div>
     <div class="ks-select-bar" role="group" aria-label="选中的句子" hidden>
-      <button type="button" class="ks-like-chip" title="喜欢的句子会放进阅读盲盒，看山按它们给你挑文章" hidden></button>
-      <button type="button" class="ks-save-chip" hidden></button>
+      <button type="button" class="ks-save-chip" title="收藏的句子扭蛋机里能抽到，看山也照它们挑盲盒里的文章" hidden></button>
       <button type="button" class="ks-discuss-chip" title="让刘看山在知乎找讨论这句话的回答和文章" hidden>找相关讨论</button>
     </div>`;
   document.body.append(reader);
@@ -90,8 +88,7 @@
   const savedHighlight = 'ks-saved-sentence';
   const collection = window.KanshanCollection;
   const saveChip = get('.ks-save-chip'), saveButton = get('.ks-sentence-save');
-  const selectBar = get('.ks-select-bar'), discussChip = get('.ks-discuss-chip'), likeChip = get('.ks-like-chip');
-  const likes = window.KanshanLikes, likedHighlight = 'ks-liked-sentence';
+  const selectBar = get('.ks-select-bar'), discussChip = get('.ks-discuss-chip');
   const discussHighlight = 'ks-discussed-sentence';
   // The sentence sent to 找相关讨论: where the reader continues after the chat.
   let discussion = null, discussionTimer;
@@ -100,6 +97,7 @@
   const loadedMedia = new Set();
   const ruler = window.KanshanReaderRuler.create({
     reader, leaves, step, textNodes, textRange, caretAt, offsetWithin, sentenceAt, navigate: navigateToRuler,
+    onMode: mode => setFollowing(mode === 'sentence'), canHighlight: !!(window.CSS?.highlights && window.Highlight),
   });
 
   function notifyCompanion(type, extra = {}) {
@@ -269,7 +267,7 @@
 
   // ---- Saved sentences -------------------------------------------------------
   // A reader saves whole sentences, by selecting text or with the bookmark in
-  // 跟读. They feed the capsule machine and get a light underline in the book.
+  // 高亮当前句. They feed the capsule machine and the blind box and get a light underline in the book.
   function sampleId() {
     return source?.dataset.sampleId || new URLSearchParams(location.search).get('sample') || 'd-opsd';
   }
@@ -279,6 +277,8 @@
       id: collection.idFor(sampleId(), s.block, s.start), sample: sampleId(),
       block: s.block, start: s.start, end: s.end,
       text: blocks[s.block].text.slice(s.start, s.end), title: bookTitle, author: bookAuthor,
+      // The 阅读盲盒 leaves this article out of what it recommends.
+      url: window.KanshanArticles?.articleUrl(sampleId()) || '',
     };
   }
   const isSaved = index => collection.has(sentenceRecord(index).id);
@@ -306,53 +306,23 @@
     }
     if (ranges.length) CSS.highlights.set(savedHighlight, new Highlight(...ranges));
   }
-  // ---- 喜欢这句 (阅读盲盒) ---------------------------------------------------------
-  function likeRecord(index) {
-    const s = sentences[index], sample = sampleId();
-    return {
-      id: sample + ':' + s.block + ':' + s.start, sample, block: s.block, start: s.start, end: s.end,
-      text: blocks[s.block].text.slice(s.start, s.end).trim(), title: bookTitle, author: bookAuthor,
-      url: likes.articleUrl(sample),
-    };
+  // 「在这页试试」: select a sentence on the visible page so the reader can save it.
+  function trySentence() {
+    if (!reader.open || !sentences.length) return false;
+    // A whole prose sentence: not a heading, a byline or a caption.
+    const visible = sentences.map((s, index) => ({ s, index })).filter(({ s }) => {
+      const text = blocks[s.block].text.slice(s.start, s.end).trim();
+      return text.length >= 16 && /[。！？.!?」”]$/.test(text) && blocks[s.block].node.matches('p,blockquote,li') &&
+        visibleRanges(s.block, s.start, s.end).length;
+    });
+    const pick = visible.find(({ index }) => index === sentenceAt(anchor)) || visible[0];
+    if (!pick) return false;
+    const [range] = visibleRanges(pick.s.block, pick.s.start, pick.s.end);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
   }
-  function renderLiked() {
-    if (!likes || !window.CSS?.highlights || !window.Highlight) return;
-    CSS.highlights.delete(likedHighlight);
-    if (!reader.open) return;
-    const sample = sampleId(), ranges = [];
-    for (const item of likes.list()) {
-      if (item.sample !== sample || blocks[item.block]?.text.slice(item.start, item.end).trim() !== item.text) continue;
-      ranges.push(...visibleRanges(item.block, item.start, item.end));
-    }
-    if (ranges.length) CSS.highlights.set(likedHighlight, new Highlight(...ranges));
-  }
-  function toggleLiked(indices) {
-    if (!likes || !indices.length) return false;
-    const records = indices.map(likeRecord).filter(record => record.text);
-    const remove = records.every(record => likes.has(record.id));
-    for (const record of records) remove ? likes.unlike(record.id) : likes.like(record);
-    return !remove;
-  }
-  document.addEventListener('ks:likes', renderLiked);
-  // 「在这页试试」: select a sentence on the visible page so the reader can like it.
-  window.KanshanReaderLikes = {
-    trySentence() {
-      if (!reader.open || !sentences.length) return false;
-      // A whole prose sentence: not a heading, a byline or a caption.
-      const visible = sentences.map((s, index) => ({ s, index })).filter(({ s }) => {
-        const text = blocks[s.block].text.slice(s.start, s.end).trim();
-        return text.length >= 16 && /[。！？.!?」”]$/.test(text) && blocks[s.block].node.matches('p,blockquote,li') &&
-          visibleRanges(s.block, s.start, s.end).length;
-      });
-      const pick = visible.find(({ index }) => index === sentenceAt(anchor)) || visible[0];
-      if (!pick) return false;
-      const [range] = visibleRanges(pick.s.block, pick.s.start, pick.s.end);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(range);
-      return true;
-    },
-  };
   function renderSaveButton() {
     const saved = following && currentSentence >= 0 && !!collection && isSaved(currentSentence);
     saveButton.disabled = !collection || !following || currentSentence < 0;
@@ -378,17 +348,13 @@
   const canDiscuss = () => !!window.KanshanReaderAgent?.findDiscussions;
   function placeSaveChip() {
     clearTimeout(chipTimer);
-    chipSentences = (collection || likes || canDiscuss()) && reader.open ? selectedSentences() : [];
+    chipSentences = (collection || canDiscuss()) && reader.open ? selectedSentences() : [];
     if (!chipSentences.length) { selectBar.hidden = true; return; }
     const allSaved = !!collection && chipSentences.every(isSaved);
     saveChip.hidden = !collection;
     saveChip.dataset.action = allSaved ? 'remove' : 'save';
     saveChip.textContent = allSaved ? '取消收藏' : chipSentences.length > 1 ? `收藏这 ${chipSentences.length} 句` : '收藏这句';
     discussChip.hidden = !canDiscuss();
-    const allLiked = !!likes && chipSentences.every(index => likes.has(likeRecord(index).id));
-    likeChip.hidden = !likes;
-    likeChip.dataset.action = allLiked ? 'remove' : 'like';
-    likeChip.textContent = allLiked ? '取消喜欢' : '喜欢这句';
     selectBar.hidden = false;
     const rects = [...window.getSelection().getRangeAt(0).getClientRects()].filter(r => r.width || r.height);
     const end = rects.at(-1) || window.getSelection().getRangeAt(0).getBoundingClientRect();
@@ -418,18 +384,9 @@
     const saved = toggleSaved(chipSentences);
     window.getSelection()?.removeAllRanges();
     selectBar.hidden = false;
-    discussChip.hidden = likeChip.hidden = true;
+    discussChip.hidden = true;
     saveChip.dataset.action = 'done';
-    saveChip.textContent = saved ? '已收藏，可去扭蛋机里抽' : '已取消收藏';
-    chipTimer = setTimeout(() => { selectBar.hidden = true; }, 1400);
-  });
-  likeChip.addEventListener('click', () => {
-    const liked = toggleLiked(chipSentences);
-    window.getSelection()?.removeAllRanges();
-    selectBar.hidden = false;
-    discussChip.hidden = saveChip.hidden = true;
-    likeChip.dataset.action = 'done';
-    likeChip.textContent = liked ? '已喜欢，放进了阅读盲盒' : '已取消喜欢';
+    saveChip.textContent = saved ? '已收藏，扭蛋机和盲盒都会用到' : '已取消收藏';
     chipTimer = setTimeout(() => { selectBar.hidden = true; }, 1400);
   });
 
@@ -497,6 +454,7 @@
   // The machine's slips can send the reader back to a saved sentence.
   window.KanshanReaderSaved = {
     sampleId: () => reader.open ? sampleId() : null,
+    trySentence,
     locate(item) {
       if (!reader.open || item.sample !== sampleId() || blocks[item.block]?.text.slice(item.start, item.end) !== item.text) return false;
       const point = { block: item.block, offset: item.start };
@@ -703,6 +661,20 @@
   function chapterAt(block) {
     return chapters.findLast(chapter => chapter.block <= block);
   }
+  // 考考我 asks about the section just read: from its heading to the end of this spread.
+  window.KanshanReaderSection = {
+    read() {
+      const last = reader.open && pages[Math.min(first + step(), pages.length) - 1]?.at(-1);
+      if (!last) return null;
+      const chapter = chapterAt(anchor.block);
+      const parts = [];
+      for (let i = Math.min(chapter?.block ?? 0, last.block); i <= last.block; i++) {
+        parts.push(i === last.block ? blocks[i].text.slice(0, last.end) : blocks[i].text);
+      }
+      const text = parts.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      return text ? { heading: chapter?.button.textContent.trim() || '', text: text.slice(-8000) } : null;
+    },
+  };
   function updateChapterSelection() {
     const active = chapterAt(anchor.block);
     for (const chapter of chapters) {
@@ -788,7 +760,6 @@
     ruler.render();
     renderQuote();
     renderSaved();
-    renderLiked();
     renderDiscussion();
     selectBar.hidden = true;
     spread.classList.remove('ks-forward','ks-back');
@@ -939,7 +910,10 @@
     ruler.open(pinKey(), blocks, sentences, window.READING_WORD_WEIGHTS?.[source.dataset.sampleId]);
     anchor=resumePin() || currentSourceAnchor();
     currentSentence=sentenceAt(anchor);
-    get('.ks-follow').disabled=!sentences.length || !window.CSS?.highlights || !window.Highlight;
+    // The reading ruler's 高亮当前句 follows one sentence at a time.
+    following = ruler.mode() === 'sentence' && sentences.length > 0;
+    reader.classList.toggle('ks-following', following);
+    get('.ks-sentence-nav').hidden = !following;
     const title = document.getElementById('question-title')?.textContent.trim() || '知乎回答';
     const author = document.querySelector('[data-reader-author]')?.textContent.trim() || '';
     bookTitle = title;
@@ -984,7 +958,6 @@
     clearDiscussion();
     selectBar.hidden = true;
     window.CSS?.highlights?.delete(savedHighlight);
-    window.CSS?.highlights?.delete(likedHighlight);
     ruler.close();
     notifyCompanion('close');
     companionActive = false;
@@ -1004,15 +977,18 @@
   },{passive:true});
   get('.ks-prev').onclick=()=>turn(-1);get('.ks-next').onclick=()=>turn(1);
   get('.ks-smaller').onclick=()=>updateFont(fontSize-1);get('.ks-larger').onclick=()=>updateFont(fontSize+1);
-  get('.ks-follow').onclick=()=>{
-    following=!following;
-    reader.classList.toggle('ks-following',following);
-    get('.ks-follow').setAttribute('aria-pressed',String(following));
-    get('.ks-sentence-nav').hidden=!following;
+  // Picking 高亮当前句 in the reading ruler, or leaving it, starts or stops following.
+  function setFollowing(on) {
+    on = on && sentences.length > 0;
+    if (on === following) return;
+    following = on;
+    reader.classList.toggle('ks-following', following);
+    get('.ks-sentence-nav').hidden = !following;
+    if (!reader.open) return;
     if (following) chooseVisibleSentence();
-    renderFollow();rememberPin();
+    renderFollow(); rememberPin();
     notifyCompanion('follow');
-  };
+  }
   get('.ks-sentence-prev').onclick=()=>moveSentence(-1);
   get('.ks-sentence-next').onclick=()=>moveSentence(1);
   reader.addEventListener('keydown',event=>{

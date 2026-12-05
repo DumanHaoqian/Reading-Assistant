@@ -264,7 +264,8 @@
     const shown = !narrow.matches && !corner.root.hidden;
     stand.visible = shown;
     button.hidden = !shown;
-    if (!shown) { footer.style.removeProperty('--ks-corner-room'); return; }
+    // No box: room for the machine alone, as gashapon.css leaves it.
+    if (!shown) { footer.style.setProperty('--ks-corner-room', 'calc(clamp(56px, var(--ks-book-pet-size, 76px), 114px) * 1.25)'); return; }
     scale = Math.min(2, Math.max(.8, corner.petSize() / corner.unit));
     stand.scale.setScalar(scale);
     // The machine's right side, where the stand sits back from the front.
@@ -364,8 +365,8 @@
   }
   function describe(ready) {
     packed = ready;
-    const text = ready ? '阅读盲盒：看山照你喜欢的句子挑好了一篇知乎文章，点开看看'
-      : '阅读盲盒：在书页上选一句喜欢的话，看山就照着它挑一篇知乎文章';
+    const text = ready ? '阅读盲盒：看山照你收藏的句子挑好了一篇知乎文章，点开看看'
+      : '阅读盲盒：在书页上收藏一句话，看山就照着它挑一篇知乎文章';
     button.setAttribute('aria-label', text);
     button.title = text.replace('阅读盲盒：', '');
     if (ready) { clearTimeout(twinkleTimer); twinkleTimer = setTimeout(twinkle, 1600); }

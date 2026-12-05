@@ -176,6 +176,6 @@ test('a large Kanshan docked on a narrow screen keeps the footer controls clear'
     await page.locator('#open-reader').click();
     await page.waitForFunction(() => window.KanshanGashapon?.ready, null, {timeout:20000});
     assert.equal(await page.locator('.ks-gacha-machine').isVisible(), false);
-    await page.locator('.ks-follow').click({timeout:3000});
+    await page.locator('.ks-ruler-toggle').click({timeout:3000});
   } finally { await context.close(); }
 });

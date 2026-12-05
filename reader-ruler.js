@@ -2,7 +2,8 @@
   'use strict';
 
   const preferenceKey = 'kanshan.reader.ruler.settings';
-  const modes = { off: '关闭', multi: '四色', single: '单色', marker: '仅定位' };
+  // 高亮当前句 is what 跟读 used to be: one sentence marked, ↑ ↓ to move it.
+  const modes = { off: '关闭', multi: '四色', single: '单色', marker: '仅定位', sentence: '高亮当前句' };
   const strengths = { light: '淡色', standard: '标准' };
   const brightnessLevels = { off: '关', soft: '柔和', strong: '明显' };
   function readSetting(key) {
@@ -13,7 +14,9 @@
   }
 
   window.KanshanReaderRuler = { create };
-  function create({ reader, leaves, step, textNodes, textRange, caretAt, offsetWithin, sentenceAt, navigate }) {
+  // onMode(mode) hears every change of mode; canHighlight says whether 高亮当前句 can be drawn.
+  function create({ reader, leaves, step, textNodes, textRange, caretAt, offsetWithin, sentenceAt, navigate,
+    onMode = () => {}, canHighlight = true }) {
     const view = window.KanshanRulerView.create({ leaves, textNodes, textRange });
     const tools = document.createElement('div');
     tools.className = 'ks-ruler-tools';
@@ -45,18 +48,21 @@
     const supportsWordHighlights = Boolean(window.CSS?.highlights && window.Highlight);
     const spread = reader.querySelector('.ks-spread');
     const narrow = matchMedia('(max-width:470px)');
+    // In the footer the ruler comes first; 高亮当前句's sentence buttons follow it.
     function arrange() {
-      reader.querySelector(narrow.matches ? '.ks-imprint' : '.ks-modes').append(tools);
+      if (narrow.matches) reader.querySelector('.ks-imprint').append(tools);
+      else reader.querySelector('.ks-modes').prepend(tools);
     }
     arrange();
     narrow.addEventListener('change', arrange);
 
     const prefs = readSetting(preferenceKey);
-    let mode = Object.hasOwn(modes, prefs?.mode) ? prefs.mode : 'off';
+    let mode = Object.hasOwn(modes, prefs?.mode) && (prefs.mode !== 'sentence' || canHighlight) ? prefs.mode : 'off';
     let strength = Object.hasOwn(strengths, prefs?.strength) ? prefs.strength : 'light';
     let wordBrightness = Object.hasOwn(brightnessLevels, prefs?.wordBrightness) ? prefs.wordBrightness : 'soft';
     let wordWeights;
-    let preferredMode = ['multi', 'single', 'marker'].includes(prefs?.preferredMode) ? prefs.preferredMode : 'multi';
+    let preferredMode = ['multi', 'single', 'marker', 'sentence'].includes(prefs?.preferredMode) &&
+      (prefs.preferredMode !== 'sentence' || canHighlight) ? prefs.preferredMode : 'multi';
     let blocks = [], sentences = [], key = '', bookmark = null, dragPointer = null;
     const sessionMarks = new Map();
     function setPanel(open, focusToggle = false) {
@@ -69,10 +75,11 @@
       toggle.title = '阅读尺 · ' + modes[mode];
       for (const button of panel.querySelectorAll('[data-ruler-mode]')) {
         button.setAttribute('aria-pressed', String(button.dataset.rulerMode === mode));
+        if (button.dataset.rulerMode === 'sentence') button.disabled = !canHighlight;
       }
       for (const button of panel.querySelectorAll('[data-ruler-strength]')) {
         button.setAttribute('aria-pressed', String(button.dataset.rulerStrength === strength));
-        button.disabled = mode === 'off' || mode === 'marker';
+        button.disabled = mode === 'off' || mode === 'marker' || mode === 'sentence';
       }
       const canBrighten = supportsWordHighlights && wordWeights && (mode === 'multi' || mode === 'single');
       for (const button of panel.querySelectorAll('[data-word-brightness]')) {
@@ -106,9 +113,11 @@
       }
       return first;
     }
+    // 高亮当前句 is drawn by the reader itself, as the one marked sentence.
     function render() {
-      const point = mode === 'off' ? null : visiblePoint();
-      view.render({ mode, intensity: strength === 'light' ? .42 : .8, blocks, wordBrightness, wordWeights,
+      const drawn = mode === 'sentence' ? 'off' : mode;
+      const point = drawn === 'off' ? null : visiblePoint();
+      view.render({ mode: drawn, intensity: strength === 'light' ? .42 : .8, blocks, wordBrightness, wordWeights,
         sentence: point ? sentences[point.index] : null, anchor: point });
     }
     function open(articleKey, articleBlocks, articleSentences, articleWordWeights) {
@@ -158,12 +167,13 @@
       if (button.dataset.rulerMode) {
         mode = button.dataset.rulerMode;
         if (mode !== 'off') preferredMode = mode;
+        onMode(mode);
       } else if (button.dataset.rulerStrength) {
         strength = button.dataset.rulerStrength;
       } else if (button.dataset.wordBrightness) {
         wordBrightness = button.dataset.wordBrightness;
       } else if (button === resume && bookmark) {
-        if (mode === 'off') mode = preferredMode;
+        if (mode === 'off') { mode = preferredMode; onMode(mode); }
         navigate({ block: bookmark.block, offset: bookmark.offset });
         setPanel(false, true);
       } else return;
@@ -218,7 +228,7 @@
       if (dragPointer === event.pointerId) dragPointer = null;
     });
     return {
-      open, render, pin, move,
+      open, render, pin, move, mode: () => mode,
       close() { dragPointer = null; setPanel(false); view.clear(); }
     };
   }

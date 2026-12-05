@@ -26,7 +26,7 @@
       <div class="ks-pet-group" role="group" aria-label="读书">
       <button type="button" class="ks-pet-resume">接着读</button>
       <button type="button" class="ks-pet-checkin" aria-controls="ks-pet-recall">考考我<span aria-hidden="true">›</span></button>
-      <button type="button" class="ks-pet-box" title="看山按你喜欢的句子，挑一篇知乎文章装进盲盒" hidden>打开阅读盲盒</button>
+      <button type="button" class="ks-pet-box" title="看山按你收藏的句子，挑一篇知乎文章装进盲盒" hidden>打开阅读盲盒</button>
       </div>
       <div class="ks-pet-group" role="group" aria-label="对话">
       <button type="button" class="ks-pet-chat" aria-controls="ks-agent-chat" hidden>和看山聊聊<span aria-hidden="true">›</span></button>
@@ -42,7 +42,7 @@
       </div>
       </div>
       <div class="ks-pet-recall" id="ks-pet-recall" hidden>
-        <p class="ks-pet-question" tabindex="-1"></p>
+        <p class="ks-pet-question" tabindex="-1" aria-live="polite"></p>
         <p class="ks-pet-checkin-hint">可以在心里回答，也可以直接跳过。</p>
         <button type="button" class="ks-pet-checkin-done">继续阅读</button>
       </div>
@@ -188,11 +188,24 @@
     opener.focus();
   }
   find('back').addEventListener('click', backToMenu);
-  checkin.addEventListener('click', () => {
+  // 考考我: Kanshan writes a question about the section just read when the chat
+  // service is on; otherwise, or if he cannot, the question follows the chapter title.
+  let recallTicket = 0;
+  checkin.addEventListener('click', async () => {
     const heading = reader.querySelector('.ks-contents-list [aria-current="location"]')?.textContent.trim();
-    question.textContent = heading ? `读完「${heading}」，你会怎样用一句话概括这一节？` : '刚才读到的内容里，你记住了哪一个要点？';
+    const fallback = heading ? `读完「${heading}」，你会怎样用一句话概括这一节？` : '刚才读到的内容里，你记住了哪一个要点？';
+    const agent = window.KanshanReaderAgent, section = window.KanshanReaderSection?.read();
+    const ticket = ++recallTicket, asking = !!(agent?.canAsk?.() && section);
+    question.textContent = asking ? '看山在想一个问题…' : fallback;
+    question.toggleAttribute('aria-busy', asking);
     showPanelView(recall);
     question.focus({preventScroll: true});
+    if (!asking) return;
+    const asked = await agent.recallQuestion(section);
+    if (ticket !== recallTicket) return;
+    question.removeAttribute('aria-busy');
+    question.textContent = asked || fallback;
+    position?.refresh();
   });
   find('checkin-done').addEventListener('click', () => setPanel(false));
   outfits.addEventListener('change', event => petAppearance.setOutfit(event.target.value));

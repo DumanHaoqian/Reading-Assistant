@@ -1,11 +1,14 @@
 (() => {
   'use strict';
 
-  // The sentences a reader has saved, kept in this browser, and the capsule
-  // machine's rounds: within a round every saved sentence comes out once; when
-  // they have all come out, the next turn starts a new round.
+  // The sentences a reader has saved, kept in this browser. The capsule machine
+  // draws them back in rounds: within a round every saved sentence comes out
+  // once; when they have all come out, the next turn starts a new round. The
+  // 阅读盲盒 picks a Zhihu post from the newest ones.
   const listKey = 'kanshan.collection.sentences';
   const roundKey = 'kanshan.collection.round';
+  // 「喜欢这句」 kept a list of its own until it merged into 收藏.
+  const oldLikesKey = 'kanshan.likes.v1';
 
   function read(key, fallback) {
     try {
@@ -20,6 +23,28 @@
   let items = read(listKey, []).filter(item => item && typeof item.id === 'string' && typeof item.text === 'string');
   let round = read(roundKey, { number: 1, drawn: [] });
   if (!Array.isArray(round.drawn)) round = { number: 1, drawn: [] };
+
+  // Sentences liked before the merge move in once, by when they were liked, and
+  // join the current round as not yet drawn. Doing it twice changes nothing.
+  function adoptLikes() {
+    const liked = read(oldLikesKey, null);
+    if (!Array.isArray(liked)) return false;
+    const known = new Set(items.map(item => item.id));
+    const adopted = [];
+    for (const like of liked.slice().reverse()) {
+      if (!like || typeof like.id !== 'string' || typeof like.text !== 'string' || !like.text.trim() || known.has(like.id)) continue;
+      known.add(like.id);
+      const { at, ...record } = like;
+      adopted.push({ ...record, text: like.text.trim(), savedAt: Number(at) || Date.now() });
+    }
+    if (adopted.length) {
+      items = [...items, ...adopted].sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
+      persist();
+    }
+    try { localStorage.removeItem(oldLikesKey); } catch { /* Adopted again next time, to the same result. */ }
+    return adopted.length > 0;
+  }
+  adoptLikes();
 
   function changed(detail) {
     document.dispatchEvent(new CustomEvent('ks:collection', { detail }));
@@ -76,8 +101,13 @@
     },
   };
 
-  // Another tab saving or drawing keeps this page in step.
+  // Another tab saving or drawing keeps this page in step; an older tab that
+  // still likes sentences hands them over.
   window.addEventListener('storage', event => {
+    if (event.key === oldLikesKey) {
+      if (adoptLikes()) changed({ type: 'sync' });
+      return;
+    }
     if (event.key !== listKey && event.key !== roundKey && event.key !== null) return;
     items = read(listKey, []);
     round = read(roundKey, { number: 1, drawn: [] });

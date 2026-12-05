@@ -1,5 +1,5 @@
 // 阅读盲盒: Kanshan picks the one Zhihu post that best fits the sentences the
-// reader liked. The title stays hidden until the box is opened. The box stands
+// reader saved (收藏这句, the same list the capsule machine draws from). The title stays hidden until the box is opened. The box stands
 // in Kanshan's corner beside the capsule machine (blind-box-scene.js); opening
 // it, there or from Kanshan's menu, plays the moment and then opens the
 // post: in our reader when it holds the full text, otherwise on Zhihu. The
@@ -7,8 +7,8 @@
 (() => {
   'use strict';
   const reader = document.querySelector('.ks-reader');
-  const likes = window.KanshanLikes, stand = window.KanshanBoxStand;
-  if (!reader || !likes || !stand) return;
+  const collection = window.KanshanCollection, articles = window.KanshanArticles, stand = window.KanshanBoxStand;
+  if (!reader || !collection || !articles || !stand || !window.KanshanZhihuCards) return;
   const http = /^https?:$/.test(location.protocol);
   const serviceHelp = '阅读盲盒需要陪读服务：请运行 python scripts/kanshan_server.py，再从它的网址打开书页。';
 
@@ -58,19 +58,21 @@
     hint.hidden = true;
   }
 
-  // What we ask for: the newest liked sentences, everything already read or opened,
+  // What we ask for: the newest saved sentences, everything already read or opened,
   // and the article on the page, which is never recommended back.
   function request() {
-    const liked = likes.list();
-    if (!liked.length || !reader.open) return null;
+    const saved = collection.list().reverse();
+    if (!saved.length || !reader.open) return null;
     const sample = window.KanshanReaderSaved?.sampleId?.() || '';
     const article = {
-      url: likes.articleUrl(sample),
+      url: articles.articleUrl(sample),
       title: document.getElementById('question-title')?.textContent.trim().slice(0, 300) || '',
       author: document.querySelector('[data-reader-author]')?.textContent.trim().slice(0, 120) || '',
     };
-    const exclude = [...new Set([...likes.opened(), ...liked.map(like => like.url)].filter(Boolean))].slice(0, 300);
-    return { likes: liked.slice(0, 8).map(({ text, title }) => ({ text: text.slice(0, 1200), title: (title || '').slice(0, 300) })),
+    const read = saved.map(item => item.url || articles.articleUrl(item.sample));
+    const exclude = [...new Set([...articles.opened(), ...read].filter(Boolean))].slice(0, 300);
+    // The service still calls the sentences "likes".
+    return { likes: saved.slice(0, 8).map(({ text, title }) => ({ text: text.slice(0, 1200), title: (title || '').slice(0, 300) })),
       exclude, article };
   }
   function fetchBox(body) {
@@ -112,27 +114,23 @@
     clearTimeout(packTimer);
     packTimer = setTimeout(() => { if (reader.open && !opening && http) recommendation()?.catch(() => {}); }, delay);
   }
-  document.addEventListener('ks:likes', () => { stand.ready = false; pack(); });
+  // A new or removed sentence repacks the box; the capsule machine drawing one does not.
+  document.addEventListener('ks:collection', ({ detail }) => {
+    if (detail?.type === 'draw') return;
+    stand.ready = false;
+    pack();
+  });
   document.addEventListener('ks:reader', ({ detail }) => {
     if (detail.type === 'open') pack(300);
     if (detail.type === 'close') { hideHint(); clearTimeout(packTimer); }
   });
 
-  // Open the recommendation where its full text is: our reader, or Zhihu. Going
-  // back returns to this article in the reader at the sentence last read.
-  function go(item) {
-    likes.markOpened(item.url);
-    const sample = likes.sampleFor(item.url);
-    const here = new URL(location.href);
-    const current = window.KanshanReaderSaved?.sampleId?.();
-    if (current && !here.searchParams.has('sample')) here.searchParams.set('sample', current);
-    here.searchParams.set('reader', '1');
-    here.hash = '';
-    history.replaceState(history.state, '', here);
-    location.assign(sample ? 'index.html?sample=' + encodeURIComponent(sample) + '&reader=1' : item.url);
-  }
+  // Open the recommendation where its full text is, as every Zhihu find opens
+  // (zhihu-cards.js): our reader or Zhihu, with Back returning here.
+  const cards = window.KanshanZhihuCards;
+  const go = item => cards.open(item);
 
-  const failed = error => error ? ['盲盒没能打开', error.message] : ['这次的盲盒是空的', '喜欢过的句子都读得差不多了，再喜欢几句新的话试试。'];
+  const failed = error => error ? ['盲盒没能打开', error.message] : ['这次的盲盒是空的', '收藏过的句子都读得差不多了，再收藏几句新的试试。'];
   const setBusy = on => { for (const control of [stand.button, menuEntry]) control?.toggleAttribute('aria-busy', on); };
   // Hints point at the corner's box, where the moment happens, or at Kanshan when
   // the page is too narrow for it. Escape returns to where the reader came from.
@@ -140,10 +138,10 @@
     if (opening) return;
     hideHint();
     returnTo = from;
-    if (!likes.list().length) {
+    if (!collection.list().length) {
       stand.shake();
-      showHint('先选一句你喜欢的话', '在书页上选中一句，点「喜欢这句」，看山就照着它给你挑一篇知乎好文。', [
-        ['在这页试试', () => { hideHint(); window.KanshanReaderLikes?.trySentence(); }],
+      showHint('先收藏一句', '在书页上选中一句，点「收藏这句」，看山就照着它给你挑一篇知乎好文。', [
+        ['在这页试试', () => { hideHint(); window.KanshanReaderSaved?.trySentence(); }],
         ['知道了', hideHint, 'ks-bb-dismiss'],
       ]);
       return;
@@ -164,7 +162,7 @@
     try {
       await stand.play({
         pending,
-        describe: item => ({ title: item.title, meta: [item.kind, item.author].filter(Boolean).join(' · ') }),
+        describe: item => { const post = cards.describe(item); return { title: post?.title || item.title, meta: post?.meta || '' }; },
         open: item => { leaving = true; prefetched = null; go(item); },
         fail: error => {
           const [title, text] = failed(error);

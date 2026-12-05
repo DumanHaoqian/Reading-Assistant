@@ -1,0 +1,31 @@
+/* The card every Zhihu find shares: kind and author, title, where it opens. */
+.ks-zh-cards { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.ks-reader a.ks-zh-card {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 9px 11px 8px;
+  border: 1px solid #d7e2ee;
+  border-radius: 10px;
+  background: #fff;
+  color: #24384f;
+  text-decoration: none;
+  box-shadow: 0 1px 2px #20365410;
+}
+.ks-reader a.ks-zh-card:hover { border-color: #b4c9e1; background: #f6f9fd; }
+.ks-reader a.ks-zh-card:focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
+.ks-zh-meta { color: #6a7b8d; font-size: 12px; line-height: 1.4; }
+.ks-zh-title { color: #1f4f8f; font-size: 14px; font-weight: 600; line-height: 1.45; }
+.ks-zh-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #556678;
+  font-size: 12.5px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.ks-zh-where { margin-top: 3px; color: #6a7b8d; font-size: 12px; }
+.ks-zh-where::after { content: " ↗"; }
+.ks-zh-card[data-where="book"] .ks-zh-where { color: #2f6b45; }
+.ks-zh-card[data-where="book"] .ks-zh-where::after { content: " ›"; }

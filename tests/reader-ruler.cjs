@@ -212,6 +212,8 @@ test('word brightness keeps semantic groups intact across inline elements, then 
     await mode(page, '单色');
     assert.equal((await words()).join(''), '未达到8 小时');
     await page.locator('.ks-exit').click();
+    // A dialog's close event arrives in a task after close(), so wait for it.
+    await page.waitForFunction(() => !CSS.highlights.get('ks-word-key')?.size, null, {timeout: 3000});
     assert.deepEqual(await words(), []);
     await openArticle(page, article);
     await settings(page);
@@ -286,5 +288,41 @@ test('Kanshan\'s 接着读 returns to the bookmark like the ruler\'s own, and wi
     const target = await wordPosition(original, '说明');
     const grip = await handle(page).boundingBox();
     assert.ok(Math.abs(grip.y + grip.height / 2 - target.y) < 17, 'the bookmarked sentence is the marked one');
+  } finally { await page.close(); }
+});
+
+test('高亮当前句 takes over from 跟读: one marked sentence, ↑ ↓ and the sentence buttons move it, and it stays chosen', async () => {
+  const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
+  try {
+    await openArticle(page);
+    const marked = () => page.evaluate(() => [...(CSS.highlights.get('ks-follow-sentence') || [])].map(r => r.toString()).join(''));
+    const nav = page.locator('.ks-sentence-nav');
+    assert.equal(await page.locator('.ks-follow').count(), 0, 'the footer has no separate 跟读 button');
+    assert.ok(await nav.isHidden());
+    await settings(page);
+    const option = page.locator('#ks-ruler-panel').getByRole('button', {name: '高亮当前句', exact: true});
+    await option.click();
+    assert.equal(await option.getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator('#ks-ruler-panel [data-ruler-strength]').first().isDisabled(), 'no colour strength to choose');
+    await page.locator('.ks-ruler-toggle').click();
+    assert.ok(await nav.isVisible());
+    assert.equal(await handle(page).count(), 0, 'no margin marker: the sentence itself is marked');
+    const first = await marked();
+    assert.ok(first.length > 4);
+    await page.keyboard.press('ArrowDown');
+    const second = await marked();
+    assert.notEqual(second, first);
+    await page.locator('.ks-sentence-prev').click();
+    assert.equal(await marked(), first);
+    await page.locator('.ks-sentence-next').click();
+    assert.equal(await marked(), second);
+    // The choice is remembered like every other ruler style.
+    await page.reload();
+    await page.locator('.ks-reader[open]').waitFor();
+    await page.waitForFunction(() => CSS.highlights.get('ks-follow-sentence')?.size > 0);
+    assert.equal(await marked(), second, 'the followed sentence comes back too');
+    await mode(page, '关闭');
+    assert.ok(await nav.isHidden());
+    assert.equal(await marked(), '');
   } finally { await page.close(); }
 });

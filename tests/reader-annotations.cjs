@@ -15,6 +15,13 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
+// 高亮当前句: the reading ruler's way of following one sentence at a time (it used to be 跟读).
+async function follow(page, mode = 'sentence') {
+  const toggle = page.locator('.ks-ruler-toggle');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await page.locator('#ks-ruler-panel [data-ruler-mode="' + mode + '"]').click();
+  await toggle.click();
+}
 async function load(context, sample) {
   const url = new URL(entry);
   url.searchParams.set('sample', sample);
@@ -60,7 +67,7 @@ for (const sample of ['d-opsd', 'su-yang', 'atr', 'lu-xun']) {
       assert.deepEqual(audit.invalid, []);
       assert.deepEqual(audit.broken, []);
       await page.locator('#open-reader').click();
-      assert.equal(await page.locator('.ks-follow').getAttribute('aria-pressed'), 'false');
+      assert.equal(await page.locator('.ks-sentence-nav').isHidden(), true, 'no sentence is followed until 高亮当前句 is picked');
       assert.equal(await page.getByRole('button', {name: '彩字批注', exact: true}).getAttribute('aria-pressed'), 'true');
 
       // Rebuild the entire book, tracking each marked UTF-16 interval across page breaks.
@@ -191,14 +198,14 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
   try {
     const page = await load(context, 'lu-xun');
     await page.locator('#open-reader').click();
-    const follow = page.locator('.ks-follow');
     const ink = page.getByRole('button', {name: '彩字批注', exact: true});
     const plain = page.getByRole('button', {name: '原文', exact: true});
     const counter = page.locator('.ks-counter');
     const first = await counter.innerText();
     assert.equal(await activeSentence(page), '');
-    await follow.click();
-    assert.equal(await follow.getAttribute('aria-pressed'), 'true');
+    await follow(page);
+    assert.equal(await page.locator('#ks-ruler-panel [data-ruler-mode="sentence"]').getAttribute('aria-pressed'), 'true');
+    assert.ok(await page.locator('.ks-sentence-nav').isVisible());
     assert.ok(await activeSentence(page));
 
     const phrase = '革命要革到老子身上';
@@ -222,14 +229,14 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
     assert.equal(await plain.getAttribute('aria-pressed'), 'true');
     assert.equal(await annotations.count(), 0);
     assert.equal(await activeSentence(page), selected);
-    await follow.click();
+    await follow(page, 'off');
     assert.equal(await activeSentence(page), '');
     assert.equal(await plain.getAttribute('aria-pressed'), 'true');
     await ink.click();
     await layoutSettled(page);
     assert.ok(await annotations.count());
     assert.equal(await activeSentence(page), '');
-    await follow.click();
+    await follow(page);
     assert.equal(await activeSentence(page), selected);
 
     await page.keyboard.press('ArrowRight');
@@ -262,8 +269,7 @@ test('sentence controls, keyboard, semantic marks and layout preserve the readin
     assert.ok((await activeSentence(page)).includes(phrase));
     const reopened = await load(context, 'lu-xun');
     await reopened.locator('#open-reader').click();
-    await reopened.locator('.ks-follow').click();
-    assert.ok((await activeSentence(reopened)).includes(phrase), 'a fresh visit resumes the saved sentence');
+    assert.ok((await activeSentence(reopened)).includes(phrase), 'a fresh visit keeps 高亮当前句 and resumes the saved sentence');
   } finally {
     await context.close();
   }
@@ -274,7 +280,7 @@ test('a sentence divided by a page break advances directly to the next original 
   try {
     const page = await load(context, 'lu-xun');
     await page.locator('#open-reader').click();
-    await page.locator('.ks-follow').click();
+    await follow(page);
     let split;
     while (!await page.locator('.ks-next').isDisabled()) {
       await page.locator('.ks-next').click();
@@ -313,7 +319,7 @@ test('the chapter ribbon navigates to the source heading and restores focus and 
       const headings = page.locator('#article-body > h2');
       const expected = await headings.allTextContents();
       await page.locator('#open-reader').click();
-      await page.locator('.ks-follow').click();
+      await follow(page);
       const ribbon = page.locator('.ks-contents-toggle');
       const contents = page.locator('.ks-contents');
       const chapters = contents.getByRole('button');

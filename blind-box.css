@@ -45,6 +45,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ks-reader .ks-bb-stand[hidden] { display: none; }
+/* Room for the box beside the machine before its scene is drawn, so the page
+   counter and slider stay put when it appears; the scene then sets the exact room. */
+.ks-reader .ks-footer:has(> .ks-bb-spot) { --ks-corner-room: calc(clamp(56px, var(--ks-book-pet-size, 76px), 114px) * 1.8); }
 .ks-reader[data-box-show] .ks-bb-stand { cursor: default; }
 .ks-bb-stand:focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
 
@@ -71,7 +74,7 @@
 .ks-reader[data-box-show] .ks-footer > :is(.ks-progress, .ks-modes, .ks-font) { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .ks-bb-spot { transition: none; } }
 
-/* What the box says before the show: nothing liked yet, empty, or failing. */
+/* What the box says before the show: nothing saved yet, empty, or failing. */
 .ks-bb-hint {
   position: fixed;
   z-index: 30;

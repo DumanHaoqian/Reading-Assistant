@@ -1,5 +1,5 @@
 // node tests/reader-blindbox.cjs, with Playwright and optional CHROME_PATH.
-// 阅读盲盒: liking sentences, the box in Kanshan's corner, Kanshan running over to open it,
+// 阅读盲盒: saving sentences, the box in Kanshan's corner, Kanshan running over to open it,
 // and the way back to the page.
 // The box only asks the companion service over http, so this serves the folder itself
 // and answers /api/kanshan/related with fixed posts.
@@ -19,8 +19,9 @@ const LOCAL = {id:'article-652155049', url:'https://zhuanlan.zhihu.com/p/6521550
   title:'如何抑制DHT改善脱发，让发量变得更浓密？', author:'作者甲', kind:'文章'};
 const REMOTE = {url:'https://www.zhihu.com/question/9584376041/answer/1996701363841827967',
   title:'为什么扩散模型使用简单的自回归方式生成长视频会导致内容退化？', author:'作者乙', kind:'回答'};
-const LIKE = {id:`${HERE}:3:0`, text:'超分辨率重建要从低分辨率图像里恢复丢失的高频细节。', title:'超分辨率图像重建原理是什么？',
-  author:'某人', url:'https://www.zhihu.com/question/276891263/answer/2109240226686187278'};
+// One sentence from 收藏这句, the list the capsule machine and the box share.
+const SAVED = {id:`${HERE}:3:0`, sample:HERE, block:3, start:0, end:25, text:'超分辨率重建要从低分辨率图像里恢复丢失的高频细节。',
+  title:'超分辨率图像重建原理是什么？', author:'某人', url:'https://www.zhihu.com/question/276891263/answer/2109240226686187278'};
 
 let browser, server, origin;
 before(async () => {
@@ -43,7 +44,7 @@ before(async () => {
 after(async () => { await browser?.close(); server?.close(); });
 
 // pick(body, count) answers the n-th box request; posts it returns are recorded in page.asked.
-async function openBook({likes = [], pick = () => LOCAL, storage = {}, sample = HERE, ...options} = {}) {
+async function openBook({saved = [], pick = () => LOCAL, storage = {}, sample = HERE, ...options} = {}) {
   const context = await browser.newContext({viewport:{width:1280, height:820}, ...options});
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -59,14 +60,15 @@ async function openBook({likes = [], pick = () => LOCAL, storage = {}, sample = 
     else if (tag === 'ks-box:card') page.box.cards.push(JSON.parse(data));
     else if (tag === 'ks-box:covered') page.box.covered = true;
   });
-  await page.addInitScript(([likes, storage]) => {
+  await page.addInitScript(([saved, storage]) => {
     if (!sessionStorage.getItem('seeded')) {
       sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('kanshan.likes.v1', JSON.stringify(likes));
+      localStorage.setItem('kanshan.collection.sentences', JSON.stringify(saved));
+      localStorage.removeItem('kanshan.collection.round');
       localStorage.removeItem('kanshan.blindbox.opened.v1');
       for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, value);
     }
-  }, [likes, storage]);
+  }, [saved, storage]);
   await context.route('**/api/kanshan/status', route => route.fulfill({json:{chat:false, related:true}}));
   await context.route('**/api/kanshan/related', async route => {
     const body = route.request().postDataJSON();
@@ -151,7 +153,7 @@ async function assertCalm(page, message) {
 }
 
 test('the box stands in Kanshan\'s corner beside the capsule machine, clear of the page counter', async () => {
-  const page = await openBook({likes:[LIKE]});
+  const page = await openBook({saved:[SAVED]});
   try {
     await cornerReady(page);
     const rects = await page.evaluate(() => Object.fromEntries(['.ks-bb-stand', '.ks-gacha-machine', '.ks-reader .ks-counter'].map(s => {
@@ -164,7 +166,7 @@ test('the box stands in Kanshan\'s corner beside the capsule machine, clear of t
     assert.ok(stand[3] <= 820 && stand[1] >= 820 - 160, `in the corner, inside the window: ${stand}`);
     assert.ok(stand[2] - stand[0] >= 40 && stand[3] - stand[1] >= 40, `big enough to tap: ${stand}`);
     assert.match(await page.locator('.ks-bb-stand').getAttribute('aria-label'), /阅读盲盒/);
-    // It packs itself once something is liked, and says so.
+    // It packs itself once something is saved, and says so.
     await page.waitForFunction(() => /挑好了/.test(document.querySelector('.ks-bb-stand').getAttribute('aria-label')));
     // A narrow window keeps just the capsule machine.
     await page.setViewportSize({width:640, height:820});
@@ -174,7 +176,7 @@ test('the box stands in Kanshan\'s corner beside the capsule machine, clear of t
   } finally { await page.context().close(); }
 });
 
-test('with nothing liked, the box asks for a sentence and the page offers one to like', async () => {
+test('with nothing saved, the box asks for a sentence and the page offers one to save', async () => {
   const page = await openBook();
   try {
     await cornerReady(page);
@@ -183,7 +185,7 @@ test('with nothing liked, the box asks for a sentence and the page offers one to
     const hint = page.locator('.ks-bb-hint');
     await assert.doesNotReject(hint.waitFor({state:'visible'}));
     assert.equal(await hint.getAttribute('data-side'), 'above');
-    assert.match(await hint.textContent(), /先选一句你喜欢的话/);
+    assert.match(await hint.textContent(), /先收藏一句[\s\S]*收藏这句/);
     await hint.getByRole('button', {name:'知道了'}).click();
     // On a narrow page the corner has no room for the box: Kanshan's menu opens it,
     // the hint points at him, and Escape hands focus back to him.
@@ -203,22 +205,24 @@ test('with nothing liked, the box asks for a sentence and the page offers one to
     await page.waitForFunction(() => window.KanshanBoxStand.shown);
     await fromBox(page);
     await hint.waitFor({state:'visible'});
-    assert.equal(page.asked.length, 0, 'no search without a liked sentence');
+    assert.equal(page.asked.length, 0, 'no search without a saved sentence');
     await hint.getByRole('button', {name:'在这页试试'}).click();
     assert.equal(await hint.isHidden(), true);
     const selected = await page.evaluate(() => getSelection().toString().trim());
     assert.ok(selected.length >= 16 && /[。！？.!?」”]$/.test(selected), `a whole sentence is selected: ${selected}`);
-    const chip = page.locator('.ks-like-chip');
+    // The selection offers one way to keep a sentence: 收藏这句.
+    assert.equal(await page.locator('.ks-like-chip').count(), 0);
+    const chip = page.locator('.ks-save-chip');
     await chip.waitFor({state:'visible'});
-    assert.equal(await chip.textContent(), '喜欢这句');
+    assert.equal(await chip.textContent(), '收藏这句');
     await chip.click();
-    assert.equal(await chip.textContent(), '已喜欢，放进了阅读盲盒');
-    const [like] = await page.evaluate(() => window.KanshanLikes.list());
+    assert.equal(await chip.textContent(), '已收藏，扭蛋机和盲盒都会用到');
+    const [like] = await page.evaluate(() => window.KanshanCollection.list());
     assert.equal(like.text.trim(), selected);
-    assert.equal(like.url, LIKE.url);
+    assert.equal(like.url, SAVED.url);
     assert.match(like.id, new RegExp(`^${HERE}:\\d+:\\d+$`));
-    assert.equal(await page.evaluate(() => CSS.highlights.get('ks-liked-sentence')?.size > 0), true, 'the liked sentence is marked');
-    // Liking packs the box ahead of the click.
+    assert.equal(await page.evaluate(() => CSS.highlights.get('ks-saved-sentence')?.size > 0), true, 'the saved sentence is marked');
+    // Saving packs the box ahead of the click.
     await until(() => page.asked.length === 1, 3000);
     assert.equal(page.asked[0].likes[0].text, like.text);
     assert.deepEqual(page.errors, []);
@@ -226,7 +230,7 @@ test('with nothing liked, the box asks for a sentence and the page offers one to
 });
 
 test('Kanshan runs over and opens the box into our reader; Back returns to the same page, and the next box differs', async () => {
-  const page = await openBook({likes:[LIKE], pick:(body, n) => body.exclude.includes(LOCAL.url) ? REMOTE : LOCAL});
+  const page = await openBook({saved:[SAVED], pick:(body, n) => body.exclude.includes(LOCAL.url) ? REMOTE : LOCAL});
   try {
     await holdingBook(page);
     await cornerReady(page);
@@ -241,9 +245,9 @@ test('Kanshan runs over and opens the box into our reader; Back returns to the s
     assert.equal(page.box.covered, true, 'the card covers the window before the article opens');
     assert.equal(new URL(page.url()).searchParams.get('reader'), '1');
     const body = page.asked.at(-1);
-    assert.deepEqual(body.likes, [{text:LIKE.text, title:LIKE.title}]);
-    assert.deepEqual(body.exclude, [LIKE.url]);
-    assert.equal(body.article.url, LIKE.url);
+    assert.deepEqual(body.likes, [{text:SAVED.text, title:SAVED.title}]);
+    assert.deepEqual(body.exclude, [SAVED.url]);
+    assert.equal(body.article.url, SAVED.url);
     assert.equal(body.article.title, '超分辨率图像重建原理是什么？');
     await ready(page);
     assert.match(await page.locator('#question-title').textContent(), /DHT/);
@@ -255,7 +259,7 @@ test('Kanshan runs over and opens the box into our reader; Back returns to the s
     await page.waitForFunction(text => document.querySelector('.ks-reader .ks-counter')?.textContent === text, before);
     await cornerReady(page);
     await assertCalm(page, 'nothing of the show is left over');
-    assert.deepEqual(await page.evaluate(() => window.KanshanLikes.opened()), [LOCAL.url]);
+    assert.deepEqual(await page.evaluate(() => window.KanshanArticles.opened()), [LOCAL.url]);
 
     // Kanshan's menu opens it the same way.
     await holdingBook(page);
@@ -266,7 +270,7 @@ test('Kanshan runs over and opens the box into our reader; Back returns to the s
     await page.goBack();
     await ready(page);
     await page.waitForFunction(text => document.querySelector('.ks-reader .ks-counter')?.textContent === text, before);
-    assert.deepEqual((await page.evaluate(() => window.KanshanLikes.opened())).sort(), [LOCAL.url, REMOTE.url].sort());
+    assert.deepEqual((await page.evaluate(() => window.KanshanArticles.opened())).sort(), [LOCAL.url, REMOTE.url].sort());
     assert.deepEqual(page.errors, []);
   } finally { await page.context().close(); }
 });
@@ -274,7 +278,7 @@ test('Kanshan runs over and opens the box into our reader; Back returns to the s
 test('a slow search: the lid opens on a glow while Kanshan chooses, and the title stays hidden until then', async () => {
   let release;
   const held = new Promise(resolve => { release = resolve; });
-  const page = await openBook({likes:[LIKE], pick:async () => { await held; return REMOTE; }});
+  const page = await openBook({saved:[SAVED], pick:async () => { await held; return REMOTE; }});
   try {
     await holdingBook(page);
     await cornerReady(page);
@@ -298,7 +302,7 @@ test('a slow search: the lid opens on a glow while Kanshan chooses, and the titl
 });
 
 test('Escape stops the show: nothing opens and the corner goes back to how it was', async () => {
-  const page = await openBook({likes:[LIKE], pick:() => REMOTE});
+  const page = await openBook({saved:[SAVED], pick:() => REMOTE});
   try {
     await holdingBook(page);
     await cornerReady(page);
@@ -328,7 +332,7 @@ test('when Kanshan is busy he drops it and runs over, and the box still opens wi
     '菜单开着': page => page.locator('.ks-reader .ks-pet-button').click(),
   };
   for (const [name, start] of Object.entries(busy)) {
-    const page = await openBook({likes:[LIKE], pick:() => REMOTE});
+    const page = await openBook({saved:[SAVED], pick:() => REMOTE});
     try {
       await holdingBook(page);
       await cornerReady(page);
@@ -347,7 +351,7 @@ test('when Kanshan is busy he drops it and runs over, and the box still opens wi
 
 test('failures and empty boxes say so and leave the page as it was', async () => {
   for (const [result, text] of [[new Error('知乎检索暂时不可用'), /盲盒没能打开[\s\S]*知乎检索暂时不可用/], [null, /这次的盲盒是空的/]]) {
-    const page = await openBook({likes:[LIKE], pick:() => result});
+    const page = await openBook({saved:[SAVED], pick:() => result});
     try {
       await holdingBook(page);
       await cornerReady(page);
@@ -374,7 +378,7 @@ test('failures and empty boxes say so and leave the page as it was', async () =>
 test('a box that turns out empty only once the lid is open: Kanshan looks in, and the hint explains', async () => {
   let release;
   const held = new Promise(resolve => { release = resolve; });
-  const page = await openBook({likes:[LIKE], pick:async () => { await held; return null; }});
+  const page = await openBook({saved:[SAVED], pick:async () => { await held; return null; }});
   try {
     await holdingBook(page);
     await cornerReady(page);
@@ -389,7 +393,7 @@ test('a box that turns out empty only once the lid is open: Kanshan looks in, an
 });
 
 test('with reduced motion a post we hold opens in our reader, and Back returns', async () => {
-  const page = await openBook({likes:[LIKE], reducedMotion:'reduce', pick:() => LOCAL});
+  const page = await openBook({saved:[SAVED], reducedMotion:'reduce', pick:() => LOCAL});
   try {
     await watchBox(page);
     await fromMenu(page);
@@ -397,14 +401,14 @@ test('with reduced motion a post we hold opens in our reader, and Back returns',
     await ready(page);
     await page.goBack();
     await ready(page);
-    const opened = await page.evaluate(() => window.KanshanLikes.opened());
+    const opened = await page.evaluate(() => window.KanshanArticles.opened());
     assert.deepEqual(opened, [LOCAL.url]);
     assert.deepEqual(page.errors, []);
   } finally { await page.context().close(); }
 });
 
 test('with reduced motion Kanshan does not act it out: one still card shows the title', async () => {
-  const page = await openBook({likes:[LIKE], reducedMotion:'reduce', pick:() => REMOTE});
+  const page = await openBook({saved:[SAVED], reducedMotion:'reduce', pick:() => REMOTE});
   try {
     await watchBox(page);
     const navigated = page.waitForURL(url => url.hostname === 'www.zhihu.com');
@@ -419,7 +423,7 @@ test('with reduced motion Kanshan does not act it out: one still card shows the 
 });
 
 test('at 300% and mirrored Kanshan opens the box without the page scrolling, the card inside the window', async () => {
-  const page = await openBook({likes:[LIKE], pick:() => REMOTE,
+  const page = await openBook({saved:[SAVED], pick:() => REMOTE,
     storage:{'kanshan.pet.size':'300', 'kanshan.pet.mirrored':'true'}});
   try {
     assert.equal(await page.evaluate(() => document.documentElement.hasAttribute('data-ks-pet-mirrored')), true);
@@ -439,6 +443,31 @@ test('at 300% and mirrored Kanshan opens the box without the page scrolling, the
     assert.ok(left >= 0 && top >= 0 && right <= 1280 && bottom <= 820, `card inside the window: ${card.rect}`);
     await navigated;
     assert.equal(page.box.errand && page.box.covered, true);
+    assert.deepEqual(page.errors, []);
+  } finally { await page.context().close(); }
+});
+
+test('sentences liked before 喜欢 joined 收藏 move in once, and the capsule machine keeps its round', async () => {
+  const older = {...SAVED, id:`${HERE}:5:0`, block:5, text:'早先喜欢过的一句话，讲的是插值和重建的区别。', at:1000};
+  const page = await openBook({saved:[{...SAVED, savedAt:2000}], storage:{
+    // The same sentence liked and saved is kept once.
+    'kanshan.likes.v1':JSON.stringify([{...SAVED, at:3000}, older]),
+    'kanshan.collection.round':JSON.stringify({number:2, drawn:[SAVED.id]}),
+  }});
+  try {
+    const state = await page.evaluate(() => ({
+      ids:window.KanshanCollection.list().map(item => item.id),
+      likes:localStorage.getItem('kanshan.likes.v1'),
+      round:JSON.parse(localStorage.getItem('kanshan.collection.round')),
+      status:window.KanshanCollection.status(),
+    }));
+    assert.deepEqual(state.ids, [older.id, SAVED.id], 'oldest first, each sentence once');
+    assert.equal(state.likes, null, 'the old list is gone');
+    assert.deepEqual(state.round, {number:2, drawn:[SAVED.id]});
+    assert.deepEqual(state.status, {total:2, remaining:1, round:2}, 'the moved-in sentence waits in this round');
+    // The box asks with the newest sentence first.
+    await page.evaluate(() => window.KanshanReadingBox.recommendation());
+    assert.deepEqual(page.asked.at(-1).likes.map(like => like.text), [SAVED.text, older.text]);
     assert.deepEqual(page.errors, []);
   } finally { await page.context().close(); }
 });

@@ -270,25 +270,7 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
 .ks-reader .ks-select-bar [hidden] { display: none; }
 .ks-reader .ks-discuss-chip { background: #fff; color: #1f5ea8; box-shadow: 0 4px 14px #1b2b4033, inset 0 0 0 1px #b8cde6; }
 .ks-reader .ks-discuss-chip:hover { background: #f0f6fe; }
-.ks-reader :is(.ks-save-chip, .ks-discuss-chip, .ks-like-chip) { margin: 0; }
-.ks-reader .ks-like-chip {
-  padding: 7px 13px;
-  border: 0;
-  border-radius: 999px;
-  background: #fff;
-  color: #b23a62;
-  font: 600 13px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  box-shadow: 0 4px 14px #1b2b4033, inset 0 0 0 1px #efc2d1;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.ks-reader .ks-like-chip::before { content: "♥"; margin-right: 6px; }
-.ks-reader .ks-like-chip:hover { background: #fff4f7; }
-.ks-reader .ks-like-chip[data-action="remove"] { color: #6b5560; }
-.ks-reader .ks-like-chip[data-action="done"] { background: #b23a62; color: #fff; cursor: default; }
-.ks-reader .ks-like-chip:focus-visible { outline: 2px solid #245fac; outline-offset: 2px; }
-/* Liked sentences: a rose dotted underline, under any other marks. */
-::highlight(ks-liked-sentence) { text-decoration: underline dotted 2px #d9668c; text-underline-offset: .34em; text-decoration-skip-ink: none; }
+.ks-reader :is(.ks-save-chip, .ks-discuss-chip) { margin: 0; }
 .ks-reader .ks-sentence-save[aria-pressed="true"] { color: #d9822b; }
 .ks-reader .ks-sentence-save[aria-pressed="true"] svg { fill: currentColor; }
 
@@ -418,7 +400,6 @@ html:has(.ks-reader[open]) { scrollbar-gutter: auto; }
 }
 .ks-reader .ks-modes > button { min-height: 36px; padding: 0 10px; font-weight: 500; }
 .ks-reader .ks-modes > button[aria-pressed="true"] { font-weight: 650; box-shadow: inset 0 -2px currentColor; }
-.ks-reader .ks-follow[aria-pressed="true"], .ks-reader .ks-follow[aria-pressed="true"]:hover { color: #684e16; background: #f7ebc8; }
 .ks-sentence-nav { gap: 2px; border-left: 1px solid #d4dfec; padding-left: 3px; }
 .ks-reader .ks-sentence-nav button { width: 40px; min-height: 40px; }
 .ks-reader .ks-sentence-nav svg { width: 24px; height: 24px; stroke-width: 2.8; }

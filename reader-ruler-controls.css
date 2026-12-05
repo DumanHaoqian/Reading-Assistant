@@ -56,6 +56,9 @@
   margin: 8px 0;
 }
 .ks-ruler-intensity, .ks-ruler-word-brightness { align-items: center; }
+/* Five ways to show the ruler: three across, 高亮当前句 taking two places. */
+.ks-ruler-options { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ks-ruler-options [data-ruler-mode="sentence"] { grid-column: span 2; }
 .ks-ruler-intensity > span, .ks-ruler-word-brightness > span { color: #52657b; font-size: 13px; }
 .ks-ruler-word-brightness { grid-template-columns: max-content repeat(3, minmax(0, 1fr)); }
 .ks-ruler-panel .ks-word-note { margin-top: -4px; }

@@ -27,6 +27,7 @@ async function fixture({width = 390, evidenceFor, chatError} = {}) {
       calls.push(payload);
       const error = chatError?.(payload);
       if (error) return route.fulfill({status:502, json:{error}});
+      if (payload.mode === 'recall') return route.fulfill({json:{question:'模型为什么要看着自己采样？'}});
       const reply = payload.mode === 'invite' ? '为什么模型要观察自己的采样过程？' : '已收到这次提问。';
       return route.fulfill({json:{reply, memory:'本篇摘要' + calls.length, evidence: evidenceFor?.(payload)}});
     }
@@ -274,4 +275,26 @@ for (const width of [390, 1300]) test('a verified answer returns to the cited wo
     });
     assert.equal(await readHighlight(), quote);
   } finally { await context.close(); }
+});
+
+test('考考我 asks Kanshan about the section just read, and falls back to the chapter prompt when he cannot', async () => {
+  for (const failing of [false, true]) {
+    const {context, page, calls} = await fixture({chatError: payload => failing && payload.mode === 'recall' ? '看山还没想好问题' : null});
+    try {
+      await openBook(page);
+      await page.waitForFunction(() => window.KanshanReaderAgent?.canAsk());
+      await page.locator('.ks-reader .ks-pet-button').click();
+      await page.locator('.ks-pet-checkin').click();
+      const question = page.locator('.ks-pet-question');
+      assert.ok(await question.evaluate(el => el === document.activeElement));
+      await page.waitForFunction(() => !document.querySelector('.ks-pet-question').hasAttribute('aria-busy'));
+      const asked = calls.find(call => call.mode === 'recall');
+      assert.ok(asked, 'one recall request');
+      assert.ok(asked.section.text.length > 20 && typeof asked.section.heading === 'string');
+      assert.equal(asked.article.text, undefined, 'only the section is sent, not the whole article');
+      const text = await question.textContent();
+      if (failing) assert.match(text, /你会怎样用一句话概括这一节|你记住了哪一个要点/);
+      else assert.equal(text, '模型为什么要看着自己采样？');
+    } finally { await context.close(); }
+  }
 });

@@ -478,32 +478,36 @@
     }
   }
 
+  // Zhihu finds, as the cards the 阅读盲盒 and 找相关讨论 share, at most `limit`.
+  const cards = window.KanshanZhihuCards;
+  function cardList(items, className, limit, {excerpt = false, skip = () => false} = {}) {
+    const list = document.createElement(className === 'ks-agent-discussions' ? 'ol' : 'ul');
+    list.className = 'ks-zh-cards ' + className;
+    for (const item of items) {
+      const post = cards.describe(item);
+      if (!post || skip(post)) continue;
+      const li = document.createElement('li');
+      li.append(cards.card(item, {excerpt}));
+      list.append(li);
+      if (list.children.length === limit) break;
+    }
+    return list.children.length ? list : null;
+  }
   function relatedLinks(items, ctx) {
-    const fragment = document.createDocumentFragment();
     let original;
     try { original = new URL(ctx.url); } catch { /* Some offline samples omit the source URL. */ }
     const path = url => url.pathname.replace(/\/+$/, '');
-    let count = 0;
-    for (const item of items) {
-      let url;
-      try { url = new URL(item.url); } catch { continue; }
-      if (url.protocol !== 'https:' || !/(^|\.)zhihu\.com$/i.test(url.hostname) || typeof item.title !== 'string' || !item.title.trim()) continue;
-      if (item.title.trim() === ctx.title.trim() ||
-          (original && original.hostname === url.hostname && path(original) === path(url))) continue;
-      const a = document.createElement('a');
-      a.href = url.href;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = item.title;
-      fragment.append(a);
-      const detail = [item.author, item.excerpt].filter(v => typeof v === 'string' && v).join(' · ');
-      if (detail) {
-        const p = document.createElement('p');
-        p.textContent = detail;
-        fragment.append(p);
-      }
-      if (++count === 5) break;
-    }
+    const here = post => {
+      const url = new URL(post.url);
+      return post.title === ctx.title.trim() || (original && original.hostname === url.hostname && path(original) === path(url));
+    };
+    const list = cardList(items, 'ks-agent-further', 5, {excerpt: true, skip: here});
+    if (!list) return null;
+    const tip = document.createElement('p');
+    tip.className = 'ks-agent-discussion-tip';
+    tip.textContent = '有全文的在书页里打开，其余在知乎打开；按浏览器的返回回到这里。';
+    const fragment = document.createDocumentFragment();
+    fragment.append(list, tip);
     return fragment;
   }
   // One Zhihu search at a time fills the related area; a newer one replaces it,
@@ -539,38 +543,20 @@
     if (!s || s.searching) return;
     return searchZhihu(s, {body: {query}, refresh, loading: '正在知乎查找延伸阅读…',
       empty: '没有找到相关内容，可以在输入框换一个关键词再查。', retry: () => findRelated(s, query, ctx, true),
-      show: items => { const links = relatedLinks(items, ctx); return links.childNodes.length ? links : null; }});
+      show: items => relatedLinks(items, ctx)});
   }
 
   // 找相关讨论: up to three Zhihu answers and articles about one sentence from the book.
   function discussionList(items, sentence) {
-    const list = document.createElement('ol');
-    list.className = 'ks-agent-discussions';
-    for (const item of items) {
-      let url;
-      try { url = new URL(item?.url); } catch { continue; }
-      if (url.protocol !== 'https:' || !/(^|\.)zhihu\.com$/i.test(url.hostname) || typeof item.title !== 'string' || !item.title.trim()) continue;
-      const li = document.createElement('li');
-      const a = document.createElement('a');
-      a.href = url.href;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = item.title.trim();
-      const meta = document.createElement('span');
-      meta.className = 'ks-agent-discussion-meta';
-      meta.textContent = [item.kind, item.author].filter(v => typeof v === 'string' && v.trim()).join(' · ') || '知乎';
-      li.append(a, meta);
-      list.append(li);
-      if (list.children.length === 3) break;
-    }
-    if (!list.children.length) return null;
+    const list = cardList(items, 'ks-agent-discussions', 3);
+    if (!list) return null;
     const intro = document.createElement('p');
     intro.className = 'ks-agent-discussion-intro';
     const quote = sentence.length > 60 ? sentence.slice(0, 58) + '…' : sentence;
     intro.textContent = `看山在知乎找到 ${list.children.length} 篇讨论「${quote}」的内容：`;
     const tip = document.createElement('p');
     tip.className = 'ks-agent-discussion-tip';
-    tip.textContent = '原文在新标签页打开。读完收起对话，就回到这句话继续读。';
+    tip.textContent = '有全文的在书页里打开，其余在知乎打开；按返回回到这里。收起对话，就回到这句话继续读。';
     const fragment = document.createDocumentFragment();
     fragment.append(intro, list, tip);
     return fragment;
@@ -601,6 +587,18 @@
       related.tabIndex = -1;
       related.focus({preventScroll: true});
       return true;
+    },
+    // 考考我: Kanshan can write the question only while the chat service is on.
+    canAsk: () => !!session?.caps?.chat,
+    async recallQuestion(section) {
+      const s = session;
+      if (!s?.caps?.chat || !section?.text) return null;
+      const {title, author} = window.KanshanArticleContext.read();
+      try {
+        const data = await request('chat', {mode: 'recall', article: {title, author}, section}, AbortSignal.timeout(25000));
+        const question = typeof data?.question === 'string' ? data.question.trim() : '';
+        return question ? question.slice(0, 120) : null;
+      } catch { return null; }
     },
     activatePet() {
       const s = session;

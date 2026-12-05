@@ -137,7 +137,7 @@
 .ks-agent-status:not(:empty), .ks-agent-related:not(:empty) { margin-top: 9px; }
 .ks-agent-status:empty, .ks-agent-related:empty { display: none; }
 .ks-reader .ks-agent-retry { color: #315d94; text-decoration: underline; margin-left: 6px; padding: 3px; }
-.ks-agent-related a { display: block; margin-top: 8px; color: #315d94; text-decoration: underline; }
+.ks-agent-related .ks-zh-cards { margin-top: 6px; }
 .ks-agent-related p { margin: 2px 0 5px; }
 .ks-agent-form { flex: none; padding: 8px 12px; border-top: 1px solid #dce4eb; }
 .ks-agent-form textarea {
@@ -187,9 +187,4 @@
 /* 找相关讨论: up to three Zhihu discussions of the selected sentence. */
 .ks-agent-related:focus { outline: none; }
 .ks-agent-discussion-intro { margin: 0 0 4px; color: #3d4f63; }
-.ks-agent-discussions { margin: 0; padding: 0; list-style: none; }
-.ks-agent-discussions li { padding: 7px 0; border-top: 1px solid #e3e9ef; }
-.ks-agent-discussions li:first-child { border-top: 0; }
-.ks-agent-related .ks-agent-discussions a { display: block; margin: 0; font-weight: 600; }
-.ks-agent-discussion-meta { display: block; color: #6a7b8d; font-size: 12px; }
-.ks-agent-related .ks-agent-discussion-tip { margin: 4px 0 0; color: #7a8796; font-size: 12px; }
+.ks-agent-related .ks-agent-discussion-tip { margin: 7px 0 0; color: #7a8796; font-size: 12px; }

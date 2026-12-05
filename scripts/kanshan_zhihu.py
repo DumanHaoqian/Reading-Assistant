@@ -277,7 +277,7 @@ def recommend(likes, exclude=(), article=None):
     """
     likes = [like for like in likes if isinstance(like, dict) and _words(like.get("text"))]
     if not likes:
-        raise SearchError(400, "先选一句你喜欢的话。")
+        raise SearchError(400, "先收藏一句话。")
     article = article if isinstance(article, dict) else {}
     skip = {page for page in map(_page, [article.get("url"), *exclude]) if page}
     own_title, own_author = _words(article.get("title")), " ".join(str(article.get("author") or "").split())

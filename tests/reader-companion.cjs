@@ -13,6 +13,13 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
+// 高亮当前句: the reading ruler's way of following one sentence at a time (it used to be 跟读).
+async function follow(page) {
+  const toggle = page.locator('.ks-ruler-toggle');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await page.locator('#ks-ruler-panel [data-ruler-mode="sentence"]').click();
+  await toggle.click();
+}
 async function openBook(page) {
   await page.goto(entry.href);
   await page.locator('#open-reader').click();
@@ -123,7 +130,7 @@ test('changing the docked pet size preserves the passage and all controls on a n
     await page.clock.install();
     await openBook(page);
     await page.locator('.ks-next').click();
-    await page.locator('.ks-follow').click();
+    await follow(page);
     const content = page.locator('.ks-leaf .ks-body').first();
     const counter = page.locator('.ks-counter');
     const pet = page.locator('.ks-pet-button');
@@ -256,7 +263,7 @@ test('trying on outfits updates the mirrored artwork and preserves the current p
     await openBook(other);
     await openBook(page);
     await page.locator('.ks-next').click();
-    await page.locator('.ks-follow').click();
+    await follow(page);
     const followedText = () => page.evaluate(() => [...CSS.highlights.get('ks-follow-sentence')].map(r => r.toString()).join(''));
     const sentence = await followedText();
     const counter = await page.locator('.ks-counter').innerText();
@@ -420,7 +427,7 @@ test('pet settings, timed reminders and page turns work without disrupting book 
     await settings.locator('.ks-pet-resume').click();
     assert.ok(await settings.isHidden());
     assert.ok(await page.locator('#ks-ruler-panel').isVisible());
-    assert.equal(await page.locator('.ks-follow').getAttribute('aria-pressed'), 'false');
+    assert.ok(await page.locator('.ks-sentence-nav').isHidden(), 'it does not start following a sentence');
     await page.locator('.ks-ruler-toggle').click();
     await pet.click();
     await enableRemindersFromMenu(page);
