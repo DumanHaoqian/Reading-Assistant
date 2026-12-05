@@ -41,7 +41,7 @@
 - 点 **‹** 或按 **Esc** 收起成小唱机（不会关掉书页）；点唱机以外的地方也会收起，音乐照常播放。进出双页陪读时音乐不中断，深色纸面下唱机也换成深色。
 - 手机上，双页陪读里的小唱机在顶栏「知乎」旁边，正文页里在左下角。开启系统「减少动态效果」时唱片不转，唱臂直接落下。
 
-曲目、封面和署名在 `music/`，详见 [music/README.md](music/README.md)。Kevin MacLeod 的曲目以 CC BY 4.0 授权，《天鹅》录音以 CC BY-SA 2.0 授权，其余古典录音为公有领域。曲库数据写在 `music-library.js` 里，双击 `index.html` 离线打开也能用；改动 `music/manifest.json` 后运行 `python scripts/build-music-library.py` 重新生成。
+曲目、封面和署名在 `music/`，详见 [music/README.md](music/README.md)。Kevin MacLeod 的曲目以 CC BY 4.0 授权，《天鹅》录音以 CC BY-SA 2.0 授权，其余古典录音为公有领域。曲库数据写在 `data/music-library.js` 里，双击 `index.html` 离线打开也能用；改动 `music/manifest.json` 后运行 `python scripts/build-music-library.py` 重新生成。
 
 ## 让刘看山读全文、提问和记住对话
 
@@ -133,6 +133,6 @@ cd Reading-Assistant
 
 ## 常见问题
 
-- **打开后只有文字、图片消失或点陪读没有反应**：先退出压缩包预览，完整解压后再打开 `index.html`。确认 `assets/`、`reader.js` 和 `index.html` 在同一层。若默认程序是编辑器，右键文件，选择用浏览器打开。
+- **打开后只有文字、图片消失或点陪读没有反应**：先退出压缩包预览，完整解压后再打开 `index.html`。确认 `assets/`、`src/`、`data/` 和 `index.html` 在同一层。若默认程序是编辑器，右键文件，选择用浏览器打开。
 - **公司电脑限制安装脚本**：直接双击解压后的 `index.html` 即可离线阅读。若浏览器限制本地文件，可用上面的本地服务方式。
 - **macOS 解压后脚本没有执行权限**：在解压出的 `Reading-Assistant` 文件夹打开终端，运行 `sh install/Install-macOS.command`。Linux 的 `sh` 命令同样不依赖解压工具保留可执行位。

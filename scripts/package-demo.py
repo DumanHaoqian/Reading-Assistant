@@ -12,8 +12,8 @@ OUTPUT = ROOT / "dist" / (NAME + ".zip")
 
 def bundle_files():
     files = [ROOT / "index.html", ROOT / "home.html", ROOT / "README.md"]
-    files.extend(ROOT.glob("*.css"))
-    files.extend(ROOT.glob("*.js"))
+    for folder in ("src", "data"):
+        files.extend(path for path in (ROOT / folder).rglob("*") if path.suffix in (".js", ".css"))
     for name in ("kanshan_server.py", "kanshan_agent.md", "kanshan_zhihu.py"):
         files.append(ROOT / "scripts" / name)
     # The 伴读唱机's records, sleeves and their licences.

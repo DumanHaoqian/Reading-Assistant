@@ -1,4 +1,4 @@
-"""Write music-library.js from music/manifest.json: python scripts/build-music-library.py.
+"""Write data/music-library.js from music/manifest.json: python scripts/build-music-library.py.
 
 The reader opens from file:// as well, where fetch() of the manifest is blocked,
 so the track list ships as a static script instead.
@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MUSIC = ROOT / "music"
-OUTPUT = ROOT / "music-library.js"
+OUTPUT = ROOT / "data" / "music-library.js"
 
 # Display titles for the record sleeve: Chinese title and the original title.
 TITLES = {

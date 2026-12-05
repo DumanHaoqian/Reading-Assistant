@@ -238,15 +238,17 @@ class EndpointTest(unittest.TestCase):
 
     def test_entry_page_allowlist_tracks_new_local_scripts_and_styles(self):
         parser = app.EntryPageAssets()
-        parser.feed('<script defer src="pet-run.js?v=1"></script><link rel="stylesheet" href="./theme.css">')
+        parser.feed('<script defer src="src/kanshan/pet-run.js?v=1"></script><link rel="stylesheet" href="./theme.css">')
         parser.feed('<script src="https://other.test/private.js"></script><a href="debug.js">text</a>')
-        self.assertEqual(parser.files, {"index.html", "home.html", "pet-run.js", "theme.css"})
+        parser.feed('<script src="../secret.js"></script><script src="assets/kanshan/official-frames.js"></script>')
+        self.assertEqual(parser.files, {"index.html", "home.html", "src/kanshan/pet-run.js", "theme.css"})
 
     def test_reader_pages_assets_and_private_files(self):
-        for path in ("/", "/home.html", "/reader.js?v=1", "/assets/kanshan/official-idle-poster.webp"):
+        for path in ("/", "/home.html", "/src/reader/reader.js?v=1", "/assets/kanshan/official-idle-poster.webp"):
             with self.subTest(path=path):
                 self.assertEqual(self.fetch("HEAD", path)[0], 200)
-        for path in ("/scripts/kanshan_agent.md", "/.git/config", "/assets/../index.html", "/assets/", "/dist/"):
+        for path in ("/scripts/kanshan_agent.md", "/.git/config", "/assets/../index.html", "/assets/", "/dist/",
+                     "/src/reader/", "/src/../index.html", "/tests/reader-ruler.cjs", "/docs/design-qa.md"):
             with self.subTest(path=path):
                 self.assertEqual(self.fetch("GET", path)[0], 404)
         for page in ("home.html", "index.html"):
@@ -256,7 +258,7 @@ class EndpointTest(unittest.TestCase):
                     self.assertIsNotNone(app.static_file("/" + path))
 
     def test_music_records_sleeves_and_byte_ranges(self):
-        library = (app.ROOT / "music-library.js").read_text(encoding="utf-8")
+        library = (app.ROOT / "data" / "music-library.js").read_text(encoding="utf-8")
         tracks = json.loads(library.split("=", 1)[1].strip().rstrip(";"))
         self.assertEqual(len(tracks), 10)
         for track in tracks:

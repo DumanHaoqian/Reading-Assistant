@@ -17,7 +17,10 @@ prepare_install() {
 copy_site() {
     mkdir -p "$1/assets"
     cp -R "$source_dir/assets/." "$1/assets/"
-    cp "$source_dir"/*.js "$source_dir"/*.css "$1/"
+    for folder in src data music; do
+        mkdir -p "$1/$folder"
+        cp -R "$source_dir/$folder/." "$1/$folder/" || return 1
+    done
     cp "$source_dir/index.html" "$source_dir/home.html" "$1/"
     mkdir -p "$1/scripts"
     for name in kanshan_server.py kanshan_agent.md kanshan_zhihu.py; do

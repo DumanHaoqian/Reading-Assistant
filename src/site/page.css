@@ -18,7 +18,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible 
 button:hover,a:hover {color:var(--blue)}
 img {max-width:100%;vertical-align:middle}
 [hidden] {display:none!important}
-.ic {display:inline-block;flex:none;width:1.38rem;height:1.38rem;vertical-align:middle;margin-right:.12rem;background-image:url("assets/ui-icons.png");background-size:1400% 100%;background-repeat:no-repeat;mix-blend-mode:multiply}
+.ic {display:inline-block;flex:none;width:1.38rem;height:1.38rem;vertical-align:middle;margin-right:.12rem;background-image:url("../../assets/ui-icons.png");background-size:1400% 100%;background-repeat:no-repeat;mix-blend-mode:multiply}
 .search-ic {background-position:0.00000% 50%}
 .bell-ic {background-position:7.69231% 50%}
 .mail-ic {background-position:15.38462% 50%}

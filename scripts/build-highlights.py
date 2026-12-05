@@ -28,8 +28,8 @@ from playwright.sync_api import sync_playwright
 from word_weights import EXTRACT_WORD_BLOCKS, article_weights
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / 'reading-highlights.js'
-WORD_OUTPUT = ROOT / 'reading-word-weights.js'
+OUTPUT = ROOT / 'src' / 'reader' / 'reading-highlights.js'
+WORD_OUTPUT = ROOT / 'src' / 'reader' / 'reading-word-weights.js'
 
 # Read prose at the same entry point as the reader. Keep the exact paragraph key.
 # Insert a sentinel into scoring text where a formula, code or transcription gap occurs.

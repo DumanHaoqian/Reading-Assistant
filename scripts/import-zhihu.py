@@ -317,7 +317,7 @@ def import_feed(source, root, cache_only, limit):
         blocks = []
         for name, data in (("ZHIHU_FEED", cards), ("ZHIHU_OFFLINE_ARTICLES", articles)):
             blocks.append("window." + name + " = " + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
-        atomic_write(root / "feed-data.js", "".join(blocks).encode())
+        atomic_write(root / "data" / "feed-data.js", "".join(blocks).encode())
     print(f"{len(cards)} cards, {len(articles)} offline articles, {report['localMediaFiles']} unique local media files, {len(missing)} failed image groups.")
 
 

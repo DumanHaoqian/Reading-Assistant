@@ -14,8 +14,12 @@ type nul > "%appDir%\.kanshan-install" || goto :failed
 rem Robocopy exit codes 0 through 7 are successful. Keep extra user files.
 robocopy "%sourceDir%\assets" "%appDir%\assets" /E /XJ /IS /IT /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
 if errorlevel 8 goto :failed
-robocopy "%sourceDir%" "%appDir%" *.js *.css index.html home.html /IS /IT /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
+robocopy "%sourceDir%" "%appDir%" index.html home.html /IS /IT /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
 if errorlevel 8 goto :failed
+for %%F in (src data music) do (
+    robocopy "%sourceDir%\%%F" "%appDir%\%%F" /E /XJ /IS /IT /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
+    if errorlevel 8 goto :failed
+)
 robocopy "%sourceDir%\scripts" "%appDir%\scripts" kanshan_server.py kanshan_agent.md kanshan_zhihu.py /IS /IT /R:1 /W:1 /NJH /NJS /NFL /NDL /NP
 if errorlevel 8 goto :failed
 if not exist "%menuDir%\" mkdir "%menuDir%" || goto :failed

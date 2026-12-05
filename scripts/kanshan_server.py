@@ -41,7 +41,7 @@ MIME_TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"
 
 
 class EntryPageAssets(HTMLParser):
-    """Collect only root-level local scripts and stylesheets used by the reader."""
+    """Collect the local scripts and stylesheets the two entry pages load, by path."""
 
     def __init__(self):
         super().__init__()
@@ -56,8 +56,10 @@ class EntryPageAssets(HTMLParser):
         else:
             return
         filename = ref.partition("?")[0].partition("#")[0]
-        if re.fullmatch(r"(?:\./|/)?[a-zA-Z0-9][a-zA-Z0-9_.-]*\.(?:js|css)", filename):
-            self.files.add(filename.rsplit("/", 1)[-1])
+        segment = r"[a-zA-Z0-9][a-zA-Z0-9_-]*"
+        match = re.fullmatch(rf"(?:\./|/)?((?:{segment}/)*{segment}(?:\.[a-zA-Z0-9_-]+)*\.(?:js|css))", filename)
+        if match and not match.group(1).startswith("assets/"):
+            self.files.add(match.group(1))
 
 
 def public_web_files():
@@ -403,10 +405,9 @@ def static_file(raw_path):
             return None
     elif any(not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", part) or part.endswith(".") for part in parts):
         return None
-    elif len(parts) == 1:
-        if parts[0] not in WEB_FILES:
-            return None
-    elif parts[0] != "assets" or Path(parts[-1]).suffix not in ASSET_TYPES:
+    elif "/".join(parts) in WEB_FILES:
+        pass
+    elif parts[0] != "assets" or len(parts) == 1 or Path(parts[-1]).suffix not in ASSET_TYPES:
         return None
     candidate = ROOT.joinpath(*parts)
     # Resolving can also reveal Windows junctions. Compare against the approved

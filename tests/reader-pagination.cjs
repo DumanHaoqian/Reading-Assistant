@@ -141,7 +141,8 @@ for (const { sample, width, height, fontSize } of cases) {
       }
 
       // Let freshly displayed media and the page-turn animation finish first.
-      await page.locator('.ks-reader img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
+      // Only the book's own pictures: menus like the wardrobe and the record list load theirs lazily.
+      await page.locator('.ks-reader .ks-leaf img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(350);
       const spread = await counter.innerText();
